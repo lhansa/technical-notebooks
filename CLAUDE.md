@@ -44,7 +44,7 @@ este fichero y solo aquí.
 
 ## Issues de temas y calendario
 
-Desde noviembre de 2026 la prioridad es **cerrar los issues de temas abiertos**, no abrir más.
+Desde el lunes 7 de diciembre de 2026 (semana 2026-W50) la prioridad es **cerrar los issues de temas abiertos**, no abrir más.
 
 Un **issue de tema** es un issue abierto con la etiqueta `idea-post`, o sin etiqueta y con el
 título empezando por `[idea]` o `Post:`. No cuentan los `[semana]`, los `[aviso]` viejos ni los de
