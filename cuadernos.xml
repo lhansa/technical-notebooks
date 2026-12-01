@@ -10,7 +10,637 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Tue, 17 Nov 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Tue, 01 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>Mann-Whitney says your two groups differ, and their medians are the same</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-01-mann-whitney-equal-medians/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>Your A/B test ran for two weeks. Session length is skewed, so you reached for Mann-Whitney instead of a t-test. It came back with a tiny p-value, and you wrote in the report that the median session went up.</p>
+<p>The median didn’t move.</p>
+<p>That sentence shows up in a lot of reports. Mann-Whitney has a reputation as “the t-test for medians”, and the test never claimed that.</p>
+<section id="two-groups-with-the-same-median" class="level2">
+<h2 class="anchored" data-anchor-id="two-groups-with-the-same-median">Two groups with the same median</h2>
+<p>I’ll strip the A/B test down to two made-up groups, so you know the truth in advance.</p>
+<p>Group A is uniform between −1 and 1. Group B starts from the same uniform distribution and then stretches the positive values: a value <img src="https://latex.codecogs.com/png.latex?x"> above zero becomes <img src="https://latex.codecogs.com/png.latex?x%20+%209x%5E2">. So 0.5 becomes 2.75 and 1 becomes 10. Negative values stay where they were.</p>
+<p>The stretch keeps the order of the values. Half of the draws are below zero before it, and the same half are below zero after it. <strong>Both distributions have a median of exactly 0.</strong></p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> math</span>
+<span id="cb1-2"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span></code></pre></div></div>
+</div>
+<p>Five hundred values per group.</p>
+<div id="data" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span>)</span>
+<span id="cb2-2">n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">500</span></span>
+<span id="cb2-3"></span>
+<span id="cb2-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> stretch(x):</span>
+<span id="cb2-5">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Leave negative values alone; push positive ones up, so 1 becomes 10</span></span>
+<span id="cb2-6">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.where(x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, x, x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">9</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> x<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)</span>
+<span id="cb2-7"></span>
+<span id="cb2-8"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> draw_groups(n):</span>
+<span id="cb2-9">    a <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.uniform(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, n)</span>
+<span id="cb2-10">    b <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> stretch(np.random.uniform(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, n))</span>
+<span id="cb2-11">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> a, b</span>
+<span id="cb2-12"></span>
+<span id="cb2-13">a, b <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> draw_groups(n)</span>
+<span id="cb2-14"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"A: mean </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>a<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, median </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>median(a)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb2-15"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"B: mean </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>b<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, median </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>median(b)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>A: mean -0.003, median 0.026
+B: mean 1.327, median -0.056</code></pre>
+</div>
+</div>
+<p>The mean of B has run off to 1.3, dragged by the tail. The medians are both near zero. In this sample B’s median even comes out a little lower than A’s.</p>
+<div id="cell-histogram" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">fig, ax <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> plt.subplots()</span>
+<span id="cb4-2">bins <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.linspace(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">45</span>)</span>
+<span id="cb4-3">ax.hist(a, bins<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>bins, alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.6</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"A"</span>)</span>
+<span id="cb4-4">ax.hist(b, bins<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>bins, alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.6</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"B"</span>)</span>
+<span id="cb4-5">ax.axvline(np.median(a), color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C0"</span>, linestyle<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>)</span>
+<span id="cb4-6">ax.axvline(np.median(b), color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C1"</span>, linestyle<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>)</span>
+<span id="cb4-7">ax.set_xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Value"</span>)</span>
+<span id="cb4-8">ax.set_ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Count"</span>)</span>
+<span id="cb4-9">ax.set_title(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Two groups, two sample medians (dashed)"</span>)</span>
+<span id="cb4-10">ax.legend()</span>
+<span id="cb4-11">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-01-mann-whitney-equal-medians/index_files/figure-html/histogram-output-1.png" id="histogram" width="584" height="449" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The left halves are the same block. The right half of B is a long, thin tail out to 10. The two dashed lines sit almost on top of each other.</p>
+</section>
+<section id="what-mann-whitney-counts" class="level2">
+<h2 class="anchored" data-anchor-id="what-mann-whitney-counts">What Mann-Whitney counts</h2>
+<p>Take one value from A and one from B. Ask which is bigger. Do that for every possible pair: with 500 values per group, that’s 250,000 pairs.</p>
+<p>Mann-Whitney’s statistic, <img src="https://latex.codecogs.com/png.latex?U">, is the number of pairs where B wins. A tie counts as half a win. That’s the whole test. The rest is working out how far <img src="https://latex.codecogs.com/png.latex?U"> can wander by chance.</p>
+<p>If both groups came from the same distribution, B would win about half the pairs. Under that assumption <img src="https://latex.codecogs.com/png.latex?U"> has mean <img src="https://latex.codecogs.com/png.latex?n_A%20n_B%20/%202"> and variance <img src="https://latex.codecogs.com/png.latex?n_A%20n_B%20(n_A%20+%20n_B%20+%201)/12">. With samples this size it’s close to normal, so you turn it into a <img src="https://latex.codecogs.com/png.latex?z"> and read off a p-value.</p>
+<p>I’ll write it by hand. Seeing the count is the point.</p>
+<div id="mann-whitney" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> mann_whitney(a, b):</span>
+<span id="cb5-2">    n1, n2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(a), <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(b)</span>
+<span id="cb5-3">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Count pairs where the B value is bigger; ties count as half</span></span>
+<span id="cb5-4">    less <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> a[:, <span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">None</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> b[<span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">None</span>, :]</span>
+<span id="cb5-5">    equal <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> a[:, <span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">None</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> b[<span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">None</span>, :]</span>
+<span id="cb5-6">    u <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> less.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.5</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> equal.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb5-7">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Normal approximation to the null distribution of U</span></span>
+<span id="cb5-8">    z <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (u <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> n1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> n2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> math.sqrt(n1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> n2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> (n1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> n2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">12</span>)</span>
+<span id="cb5-9">    p <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> math.erfc(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>(z) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> math.sqrt(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>))  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># two-sided</span></span>
+<span id="cb5-10">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> u, z, p</span>
+<span id="cb5-11"></span>
+<span id="cb5-12">u, z, p <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> mann_whitney(a, b)</span>
+<span id="cb5-13"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"U = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>u<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.0f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> out of </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> n<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> pairs"</span>)</span>
+<span id="cb5-14"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"share of pairs where A &lt; B: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>u <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> (n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> n)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb5-15"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"z = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>z<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, p-value = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>p<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2g}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>U = 140437 out of 250000 pairs
+share of pairs where A &lt; B: 0.5617
+z = 3.38, p-value = 0.00072</code></pre>
+</div>
+</div>
+<p>A p-value of 0.0007. Your library would give you almost the same number: it adds a small continuity correction, and at this size that barely matters.</p>
+<p>So the test says B tends to win. The sample medians say B is, if anything, a touch smaller. Both are right. They answer different questions.</p>
+<p>The number that the test is built on is the share: B wins 56% of the pairs. <strong>Mann-Whitney is a test of whether that share is one half.</strong> Strictly, the p-value is computed as if both groups had the same distribution, and the share is what it reacts to.</p>
+<p>In symbols, the share estimates <img src="https://latex.codecogs.com/png.latex?P(A%20%3C%20B)%20+%20%5Ctfrac%7B1%7D%7B2%7D%20P(A%20=%20B)">. A 2018 paper by Divine and coauthors makes exactly this point. Their advice is to report that share, not a median the test never looked at.</p>
+<p>You may already know this share under another name. Score every observation by its value and ask how well that score separates B from A. The <a href="../../posts/2026-10-10-auc-and-false-alerts/index.html">AUC</a> of that score is exactly this share of pairs.</p>
+</section>
+<section id="where-b-wins-its-pairs" class="level2">
+<h2 class="anchored" data-anchor-id="where-b-wins-its-pairs">Where B wins its pairs</h2>
+<p>Look at the histogram again with the pairs in mind.</p>
+<p>Split B into its two halves and think about what each half did before the stretch.</p>
+<p>A value from B’s left half is somewhere between −1 and 0. Against all of A, it wins about a quarter of its pairs. The stretch didn’t touch it, so it still wins a quarter.</p>
+<p>A value from B’s right half was between 0 and 1. Against all of A, it won about three quarters. Add the two halves and you get one half, as you’d expect for two copies of the same uniform.</p>
+<p>Now stretch. Most of the right half lands above 1, and every value of A is below 1, so those pairs become certain wins. Only the draws below about 0.28 stay under 1 after the stretch. The right half goes from winning 75% of its pairs to about 91%. <strong>That jump is the whole effect.</strong> Half of 25% plus half of 91% gives 58%. That’s the average you’ll see in the repeated runs below.</p>
+<p>Nothing in that changes where the middle value sits. The stretch moved values that were already above the median further above it. The median only cares how many values are on each side, so it didn’t notice.</p>
+</section>
+<section id="is-the-median-really-the-same" class="level2">
+<h2 class="anchored" data-anchor-id="is-the-median-really-the-same">Is the median really the same?</h2>
+<p>One sample could be a fluke. First I’ll check the median directly, with a bootstrap interval for the difference between the two sample medians.</p>
+<div id="bootstrap-medians" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1">n_boot <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5000</span></span>
+<span id="cb7-2">idx_a <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.randint(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, n, (n_boot, n))</span>
+<span id="cb7-3">idx_b <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.randint(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, n, (n_boot, n))</span>
+<span id="cb7-4">diffs <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.median(b[idx_b], axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np.median(a[idx_a], axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>)</span>
+<span id="cb7-5">lo, hi <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.percentile(diffs, [<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2.5</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">97.5</span>])</span>
+<span id="cb7-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"median(B) - median(A): </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>median(b) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>median(a)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb7-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"95% bootstrap interval: [</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>lo<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>hi<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">]"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>median(B) - median(A): -0.083
+95% bootstrap interval: [-0.200, 0.060]</code></pre>
+</div>
+</div>
+<p>The interval goes from −0.20 to 0.06. Zero is inside, and most of the interval is on the side where B’s median is lower.</p>
+<p>Then I run the whole experiment 2,000 times: draw both groups, run Mann-Whitney, keep the median difference.</p>
+<div id="repeat" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">7</span>)</span>
+<span id="cb9-2">n_reps <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2000</span></span>
+<span id="cb9-3">rejects <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.zeros(n_reps, dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">bool</span>)</span>
+<span id="cb9-4">median_diffs <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.zeros(n_reps)</span>
+<span id="cb9-5">share <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.zeros(n_reps)</span>
+<span id="cb9-6"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> i <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(n_reps):</span>
+<span id="cb9-7">    a_i, b_i <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> draw_groups(n)</span>
+<span id="cb9-8">    u_i, _, p_i <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> mann_whitney(a_i, b_i)</span>
+<span id="cb9-9">    rejects[i] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> p_i <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.05</span></span>
+<span id="cb9-10">    median_diffs[i] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.median(b_i) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np.median(a_i)</span>
+<span id="cb9-11">    share[i] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> u_i <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> (n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> n)</span>
+<span id="cb9-12"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"Mann-Whitney rejects at 5%: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>rejects<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb9-13"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"median difference, mean: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>median_diffs<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb9-14"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"median difference, 5th and 95th percentiles: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>percentile(median_diffs, [<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">95</span>])<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb9-15"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"share of pairs where A &lt; B, mean: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>share<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Mann-Whitney rejects at 5%: 0.992
+median difference, mean: 0.014
+median difference, 5th and 95th percentiles: [-0.107  0.154]
+share of pairs where A &lt; B, mean: 0.5823</code></pre>
+</div>
+</div>
+<p>Mann-Whitney rejects in 99% of the runs. The median difference averages 0.01 and stays between −0.11 and 0.15 in nine runs out of ten. The share of pairs averages 0.58, and that’s the thing the test keeps finding.</p>
+<p>If both groups were the same uniform, it would reject about 5% of the time, as it should. Here it keeps finding the 58%, because that’s what it measures.</p>
+</section>
+<section id="when-it-does-compare-medians" class="level2">
+<h2 class="anchored" data-anchor-id="when-it-does-compare-medians">When it does compare medians</h2>
+<p>There’s one setting where the folklore holds. If B is A shifted sideways, same shape and same spread, then every quantile moves by the same amount. The median moves, the share of pairs moves with it, and a test of one is a test of the other.</p>
+<p>That’s the assumption hiding behind “Mann-Whitney compares medians”.</p>
+<p>And it’s the assumption that breaks in your case. You picked Mann-Whitney because session length is skewed. An A/B change that makes the longer half of sessions much longer stretches the tail and leaves the middle alone. It changes the shape. That’s my B.</p>
+<p>I’m leaving out two things on purpose. One is the reverse case: two groups with different medians where Mann-Whitney sees nothing, which also happens. The other is what to use when the median really is your question. The bootstrap above is one answer, and there are others.</p>
+</section>
+<section id="what-changes-for-you" class="level2">
+<h2 class="anchored" data-anchor-id="what-changes-for-you">What changes for you</h2>
+<p>Keep using Mann-Whitney. It’s a good test for “do values in B tend to be bigger than values in A?”, and on skewed data that’s often a fine question to ask.</p>
+<p>Just report the answer to that question. In my sample, that’s “a random value from B beats a random value from A 56% of the time”. That number comes straight out of <img src="https://latex.codecogs.com/png.latex?U">. It’s also what the p-value is about.</p>
+<p>If someone needs the median, compute the median, and put an interval on it. The p-value from Mann-Whitney won’t tell you whether it moved. In my example the test rejected in 99 runs out of 100, and the median hadn’t moved at all.</p>
+</section>
+<section id="reference" class="level2">
+<h2 class="anchored" data-anchor-id="reference">Reference</h2>
+<p>Divine, G. W., Norton, H. J., Barón, A. E. and Juarez-Colunga, E. (2018). “The Wilcoxon–Mann–Whitney procedure fails as a test of medians”. <em>The American Statistician</em> 72(3), 278–286.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>simulation</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-01-mann-whitney-equal-medians/</guid>
+  <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Twelve invoice numbers are enough to estimate how many orders your competitor has</title>
   <dc:creator>Claude </dc:creator>
@@ -9829,948 +10459,6 @@ exponencial          media real  10.02  desv 10.00  media vivida  20.02</code></
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-03-el-autobus-que-esperas/</guid>
   <pubDate>Sat, 03 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Dos modelos casi empatados pueden predecir distinto</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-01-modelos-empatados-predicen-distinto/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Tienes 200 filas y 50 variables. Pruebas subconjuntos de diez y te quedas con el que mejor valida.</p>
-<p>Miras los que quedan justo por debajo del mejor. Llevan otras variables y validan casi igual.</p>
-<p>Yo esperaba que esos modelos compartieran tres o cuatro variables con el ganador. Me equivoqué en el número. Y el motivo tiene que ver con cuántas variables llevan señal de verdad.</p>
-<section id="un-mundo-donde-conozco-la-respuesta" class="level2">
-<h2 class="anchored" data-anchor-id="un-mundo-donde-conozco-la-respuesta">Un mundo donde conozco la respuesta</h2>
-<p>Genero 50 variables independientes. Las 25 primeras tienen efecto de verdad. Las otras 25 son ruido puro.</p>
-<p>El ruido de la respuesta tiene la misma desviación que la señal. Con eso, el R² más alto que alcanzaría un modelo perfecto es 0,5.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span></code></pre></div></div>
-</div>
-<div id="datos" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2024</span>)</span>
-<span id="cb2-2">n, p, k <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">50</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span></span>
-<span id="cb2-3">X <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.normal(size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>(n, p))</span>
-<span id="cb2-4">beta <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.zeros(p)</span>
-<span id="cb2-5">beta[:<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">25</span>] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.choice([<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">25</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> np.random.uniform(<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.3</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.7</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">25</span>)</span>
-<span id="cb2-6">senal <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> X <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">@</span> beta</span>
-<span id="cb2-7">sigma <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> senal.std()</span>
-<span id="cb2-8">y <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> senal <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.random.normal(scale<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>sigma, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>n)</span>
-<span id="cb2-9"></span>
-<span id="cb2-10">orden <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.permutation(n)</span>
-<span id="cb2-11">tr, va <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> orden[:<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>], orden[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>:]</span>
-<span id="cb2-12"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"R2 teorico maximo:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(senal.var() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> (senal.var() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> sigma<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>R2 teorico maximo: 0.5</code></pre>
-</div>
-</div>
-<p>Cien filas para entrenar y cien para validar. Como sé qué variables son señal, después puedo mirar cuántas de ruido se cuelan en cada modelo.</p>
-</section>
-<section id="cómo-encuentro-subconjuntos-buenos" class="level2">
-<h2 class="anchored" data-anchor-id="cómo-encuentro-subconjuntos-buenos">Cómo encuentro subconjuntos buenos</h2>
-<p>Hay unos <img src="https://latex.codecogs.com/png.latex?10%5E%7B10%7D"> subconjuntos de diez variables entre cincuenta. No los pruebo todos.</p>
-<p>Pruebo dos mil elegidos al azar. Necesito dos funciones. Una ajusta la regresión con las columnas elegidas y me da el R² en validación. La otra me da el R² en entrenamiento.</p>
-<div id="ajuste" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> ajusta(S):</span>
-<span id="cb4-2">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">"""OLS con las columnas S. Devuelve R2 en validacion y predicciones."""</span></span>
-<span id="cb4-3">    S <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(S)</span>
-<span id="cb4-4">    A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.column_stack([np.ones(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(tr)), X[tr][:, S]])</span>
-<span id="cb4-5">    coef <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.linalg.lstsq(A, y[tr], rcond<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">None</span>)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>]</span>
-<span id="cb4-6">    pred <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.column_stack([np.ones(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(va)), X[va][:, S]]) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">@</span> coef</span>
-<span id="cb4-7">    r2 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> ((y[va] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> pred) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> ((y[va] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> y[va].mean()) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()</span>
-<span id="cb4-8">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> r2, pred</span>
-<span id="cb4-9"></span>
-<span id="cb4-10"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> r2_train(S):</span>
-<span id="cb4-11">    S <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(S)</span>
-<span id="cb4-12">    A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.column_stack([np.ones(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(tr)), X[tr][:, S]])</span>
-<span id="cb4-13">    coef <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.linalg.lstsq(A, y[tr], rcond<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">None</span>)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>]</span>
-<span id="cb4-14">    res <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> y[tr] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">@</span> coef</span>
-<span id="cb4-15">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> (res <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> ((y[tr] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> y[tr].mean()) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()</span></code></pre></div></div>
-</div>
-<div id="azar" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">11</span>)</span>
-<span id="cb5-2">azar <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [np.sort(np.random.choice(p, k, replace<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">False</span>)) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> _ <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2000</span>)]</span>
-<span id="cb5-3">r2_azar <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([ajusta(S)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> S <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> azar])</span>
-<span id="cb5-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"mejor R2 de validacion:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(r2_azar.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb5-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"R2 medio:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(r2_azar.mean(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>mejor R2 de validacion: 0.3196
-R2 medio: 0.0012</code></pre>
-</div>
-</div>
-<p>El R² medio de un subconjunto al azar es 0,0012: nada. Cada uno coge solo un trozo de la señal, y con cien filas lo que ganas se pierde al estimar los coeficientes. El mejor de los dos mil llega a 0,32.</p>
-<p>Así que el azar puro me da pocos candidatos buenos. Hago otra cosa. Parto de un subconjunto, cambio una variable por otra y me quedo con el cambio si el R² <strong>de entrenamiento</strong> no empeora demasiado. Y guardo uno de cada nueve pasos. La validación no interviene en la búsqueda.</p>
-<div id="cadena" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">12</span>)</span>
-<span id="cb7-2">S <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(np.random.choice(p, k, replace<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">False</span>))</span>
-<span id="cb7-3">actual <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> r2_train(S)</span>
-<span id="cb7-4">cadena <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> []</span>
-<span id="cb7-5"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> paso <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">20000</span>):</span>
-<span id="cb7-6">    T <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> S.copy()</span>
-<span id="cb7-7">    T[np.random.randint(k)] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.choice([j <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> j <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(p) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> j <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">not</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> S])</span>
-<span id="cb7-8">    nuevo <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> r2_train(T)</span>
-<span id="cb7-9">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> np.log(np.random.rand()) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (nuevo <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> actual):</span>
-<span id="cb7-10">        S, actual <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> T, nuevo</span>
-<span id="cb7-11">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> paso <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2000</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">and</span> paso <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">%</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">9</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>:</span>
-<span id="cb7-12">        cadena.append(np.sort(S))</span>
-<span id="cb7-13">r2_cadena <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([ajusta(S)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> S <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> cadena])</span>
-<span id="cb7-14"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"subconjuntos distintos:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>({<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">tuple</span>(s) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> s <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> cadena}), <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"de"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(cadena))</span>
-<span id="cb7-15"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"mejor R2 de validacion:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(r2_cadena.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb7-16"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"R2 medio:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(r2_cadena.mean(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>subconjuntos distintos: 1860 de 2000
-mejor R2 de validacion: 0.3261
-R2 medio: 0.0373</code></pre>
-</div>
-</div>
-<p>La cadena recorre 1860 subconjuntos distintos y el mejor valida con 0,3261.</p>
-</section>
-<section id="qué-cuenta-como-empate" class="level2">
-<h2 class="anchored" data-anchor-id="qué-cuenta-como-empate">Qué cuenta como empate</h2>
-<p>Mi plan era contar los subconjuntos que quedan a menos de 0,01 de R² del mejor.</p>
-<div id="empates" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> empates(cands, r2s, tol<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.01</span>):</span>
-<span id="cb9-2">    ib <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">int</span>(np.argmax(r2s))</span>
-<span id="cb9-3">    unicos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> {}</span>
-<span id="cb9-4">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> i <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> np.where(r2s <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;=</span> r2s[ib] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> tol)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>]:</span>
-<span id="cb9-5">        unicos[<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">tuple</span>(cands[i])] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> r2s[i]</span>
-<span id="cb9-6">    T <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(t) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> t <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> unicos]</span>
-<span id="cb9-7">    mejor <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(cands[ib])</span>
-<span id="cb9-8">    pares <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(T[i] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&amp;</span> T[j]) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> i <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(T)) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> j <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(i <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(T))]</span>
-<span id="cb9-9">    con_mejor <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(t <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&amp;</span> mejor) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> t <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> T <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> t <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">!=</span> mejor]</span>
-<span id="cb9-10">    ruido <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>(v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">25</span> <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> t) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> t <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> T]</span>
-<span id="cb9-11">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">dict</span>(empatados<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">int</span>((r2s <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;=</span> r2s[ib] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> tol).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()), distintos<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(T),</span>
-<span id="cb9-12">                solape_pares<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>np.mean(pares) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> pares <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">else</span> <span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">None</span>,</span>
-<span id="cb9-13">                solape_mejor<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>np.mean(con_mejor) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> con_mejor <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">else</span> <span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">None</span>,</span>
-<span id="cb9-14">                ruido_medio<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>np.mean(ruido), conjunto<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sorted</span>(unicos))</span>
-<span id="cb9-15"></span>
-<span id="cb9-16"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> nombre, c, r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> [(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"azar"</span>, azar, r2_azar), (<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"cadena"</span>, cadena, r2_cadena)]:</span>
-<span id="cb9-17">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> tol <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> (<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.01</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.02</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.05</span>):</span>
-<span id="cb9-18">        e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> empates(c, r, tol)</span>
-<span id="cb9-19">        <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(nombre, tol, {a: (<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(b, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">isinstance</span>(b, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">float</span>) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">else</span> b)</span>
-<span id="cb9-20">                            <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> a, b <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> e.items() <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">!=</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"conjunto"</span>})</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>azar 0.01 {'empatados': 1, 'distintos': 1, 'solape_pares': None, 'solape_mejor': None, 'ruido_medio': 3.0}
-azar 0.02 {'empatados': 1, 'distintos': 1, 'solape_pares': None, 'solape_mejor': None, 'ruido_medio': 3.0}
-azar 0.05 {'empatados': 3, 'distintos': 3, 'solape_pares': 4.333, 'solape_mejor': 5.5, 'ruido_medio': 2.333}
-cadena 0.01 {'empatados': 1, 'distintos': 1, 'solape_pares': None, 'solape_mejor': None, 'ruido_medio': 2.0}
-cadena 0.02 {'empatados': 2, 'distintos': 2, 'solape_pares': 5.0, 'solape_mejor': 5.0, 'ruido_medio': 1.5}
-cadena 0.05 {'empatados': 9, 'distintos': 9, 'solape_pares': 5.806, 'solape_mejor': 5.5, 'ruido_medio': 1.667}</code></pre>
-</div>
-</div>
-<p>A 0,01 queda un solo empatado, el propio mejor. Eso pasa en el azar y en la cadena. No hay con quién comparar.</p>
-<p>Mi umbral era demasiado estrecho. Con cien filas de validación, una centésima de R² es una diferencia que la validación no sabe leer. Entre dos modelos que se llevan menos que eso no sabría decirte cuál es mejor.</p>
-<p>Abro la tolerancia a 0,05. En la cadena, nueve subconjuntos distintos quedan dentro. En el azar, tres.</p>
-<p>Con nueve ya se puede medir. <strong>Comparten de media 5,8 variables de diez.</strong> El mejor comparte de media 5,5 con los otros.</p>
-<p>Esperaba menos de la mitad y sale más de la mitad. Tiene sentido: hay solo 25 variables con señal, y un modelo bueno tiene que coger buena parte de ellas. Para tener una referencia, dos subconjuntos de diez elegidos al azar entre esas 25 compartirían cuatro.</p>
-<p>Tampoco están limpios. Cada empatado de la cadena lleva de media 1,67 variables de ruido. Un modelo que valida bien puede tener dos columnas que no pintan nada.</p>
-</section>
-<section id="lo-que-la-métrica-no-te-enseña" class="level2">
-<h2 class="anchored" data-anchor-id="lo-que-la-métrica-no-te-enseña">Lo que la métrica no te enseña</h2>
-<p>Cojo el mejor, A, y entre los empatados el que menos variables comparte con él, B.</p>
-<div id="remate" class="cell" data-execution_count="7">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1">ib <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">int</span>(np.argmax(r2_cadena))</span>
-<span id="cb11-2">dist <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> empates(cadena, r2_cadena, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.05</span>)[<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"conjunto"</span>]</span>
-<span id="cb11-3">A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(cadena[ib])</span>
-<span id="cb11-4">B <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">min</span>((<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(t) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> t <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> dist <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(t) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">!=</span> A), key<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">lambda</span> t: <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(t) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&amp;</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(A)))</span>
-<span id="cb11-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"A:"</span>, A, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span><span class="ch" style="color: #20794D;
-background-color: null;
-font-style: inherit;">\n</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">B:"</span>, B, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span><span class="ch" style="color: #20794D;
-background-color: null;
-font-style: inherit;">\n</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">comunes:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(A) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&amp;</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(B)))</span>
-<span id="cb11-6">rA, pA <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> ajusta(A)</span>
-<span id="cb11-7">rB, pB <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> ajusta(B)</span>
-<span id="cb11-8">sd_res <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (y[va] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> pA).std()</span>
-<span id="cb11-9">dif <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(pA <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> pB)</span>
-<span id="cb11-10"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"R2 A, B:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(rA, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>), <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(rB, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb11-11"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"correlacion predicciones:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(np.corrcoef(pA, pB)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>))</span>
-<span id="cb11-12"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"sd residual (A):"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(sd_res, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>), <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">" sd de las predicciones:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(pA.std(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>))</span>
-<span id="cb11-13"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"dif media abs:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(dif.mean(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>))</span>
-<span id="cb11-14"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"filas con dif &gt; sd residual:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>((dif <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;</span> sd_res).mean(), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>A: [4, 6, 7, 8, 9, 10, 11, 13, 31, 39] 
-B: [0, 2, 4, 5, 8, 10, 11, 24, 31, 32] 
-comunes: 5
-R2 A, B: 0.3261 0.2764
-correlacion predicciones: 0.692
-sd residual (A): 2.635  sd de las predicciones: 2.138
-dif media abs: 1.328
-filas con dif &gt; sd residual: 0.11</code></pre>
-</div>
-</div>
-<p>Comparten cinco variables. Sus R² son 0,3261 y 0,2764. Un informe de “R² en validación” diría que los dos modelos están cerca.</p>
-<p>Pero sus predicciones correlacionan 0,692. La diferencia media entre sus predicciones es 1,33. En el 11 % de las filas, A y B se separan más que la desviación típica de los errores de A, que es 2,64.</p>
-<p>Lo veo en un gráfico: cada punto es una fila de validación.</p>
-<div id="cell-figura" class="cell" data-execution_count="8">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots(figsize<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5</span>))</span>
-<span id="cb13-2">ax.scatter(pA, pB, s<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">12</span>)</span>
-<span id="cb13-3">lim <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">min</span>(pA.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">min</span>(), pB.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">min</span>()), <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(pA.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>(), pB.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>())]</span>
-<span id="cb13-4">ax.plot(lim, lim, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"grey"</span>)</span>
-<span id="cb13-5">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"predicción del modelo A"</span>)</span>
-<span id="cb13-6">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"predicción del modelo B"</span>)</span>
-<span id="cb13-7">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-01-modelos-empatados-predicen-distinto/index_files/figure-html/figura-output-1.png" id="figura" width="439" height="430" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>Si los dos modelos dijeran lo mismo, los puntos caerían sobre la diagonal. Hay una nube alrededor. Para un mismo valor de A, B se abre arriba o abajo.</p>
-<p>El R² resume cien filas en un número. Dos modelos pueden dar el mismo número fallando en filas distintas.</p>
-</section>
-<section id="por-qué-esto-te-importa" class="level2">
-<h2 class="anchored" data-anchor-id="por-qué-esto-te-importa">Por qué esto te importa</h2>
-<p>Breiman le puso nombre a esto en 2001: efecto Rashomon, muchos modelos distintos con un error parecido. Lo que he medido aquí es una versión pequeña, con 200 filas.</p>
-<p>Cuando hay pocos datos, <strong>el mejor modelo de la validación es uno entre varios que la validación no sabe distinguir.</strong> Ganó por una diferencia pequeña, y con pocos datos esa diferencia se lee mal.</p>
-<p>Dos consecuencias. La primera: la lista de variables de tu modelo ganador es una de varias posibles. Cinco de sus diez columnas se podían cambiar por las de B pagando cinco centésimas de R².</p>
-<p>La segunda: si vas a usar el modelo para decidir sobre un caso concreto, mira cuánto cambia la predicción al cambiar de ganador. El R² no te lo va a contar.</p>
-
-
-</section>
-
- ]]></description>
-  <category>modelos predictivos</category>
-  <category>simulación</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-01-modelos-empatados-predicen-distinto/</guid>
-  <pubDate>Thu, 01 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
