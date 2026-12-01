@@ -18,7 +18,7 @@ Your A/B test ran for two weeks. Session length is skewed, so you reached for Ma
 
 The median didn't move.
 
-I've seen that sentence in plenty of reports, and I'm fairly sure I've written it. Mann-Whitney has a reputation as "the t-test for medians". The reputation is wrong, and the test never claimed it.
+That sentence shows up in a lot of reports. Mann-Whitney has a reputation as "the t-test for medians", and the test never claimed that.
 
 ## Two groups with the same median
 
@@ -168,7 +168,7 @@ print(f"share of pairs where A < B, mean: {share.mean():.4f}")
 
 Mann-Whitney rejects in 99% of the runs. The median difference averages 0.01 and stays between −0.11 and 0.15 in nine runs out of ten. The share of pairs averages 0.58, and that's the thing the test keeps finding.
 
-The test isn't broken. If both groups were the same uniform, it would reject about 5% of the time, as it should. Here it keeps finding the 58%, because that's what it measures.
+If both groups were the same uniform, it would reject about 5% of the time, as it should. Here it keeps finding the 58%, because that's what it measures.
 
 ## When it does compare medians
 
