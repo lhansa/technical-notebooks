@@ -10,7 +10,507 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Tue, 01 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 03 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>Your pandas groupby totals miss every row with a missing region</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-03-pandas-groupby-drops-missing-keys/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You have five orders worth 150 euros. You group them by region and add up the regions. You get 70.</p>
+<p>No error. No warning. The table looks fine.</p>
+<p>The other 80 euros belonged to customers with no region in the CRM. pandas left them out of the grouping, as it does by default.</p>
+<section id="five-orders-two-without-a-region" class="level2">
+<h2 class="anchored" data-anchor-id="five-orders-two-without-a-region">Five orders, two without a region</h2>
+<p>The whole example fits on one screen.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> io</span>
+<span id="cb1-2"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> pandas <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> pd</span></code></pre></div></div>
+</div>
+<p>Two of the five orders have no region.</p>
+<div id="cell-orders" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Five orders; two of them have no region</span></span>
+<span id="cb2-2">orders <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame({</span>
+<span id="cb2-3">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"rev"</span>: [<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">20</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">30</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">50</span>],</span>
+<span id="cb2-4">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>: [<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"S"</span>, np.nan, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, np.nan],</span>
+<span id="cb2-5">})</span>
+<span id="cb2-6">orders</span></code></pre></div></div>
+<div id="orders" class="cell-output cell-output-display" data-execution_count="2">
+<div>
+
+
+<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th"></th>
+<th data-quarto-table-cell-role="th">rev</th>
+<th data-quarto-table-cell-role="th">region</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">0</th>
+<td>10</td>
+<td>N</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">1</th>
+<td>20</td>
+<td>S</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">2</th>
+<td>30</td>
+<td>NaN</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">3</th>
+<td>40</td>
+<td>N</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">4</th>
+<td>50</td>
+<td>NaN</td>
+</tr>
+</tbody>
+</table>
+
+</div>
+</div>
+</div>
+<p>Now the total, the table by region, and the sum of that table.</p>
+<div id="groupby-default" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(orders.rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span>
+<span id="cb3-2">by_region <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> orders.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb3-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(by_region)</span>
+<span id="cb3-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(by_region.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>150
+region
+N    50
+S    20
+Name: rev, dtype: int64
+70</code></pre>
+</div>
+</div>
+<p>150 in the data, 70 in the table. The 30 and the 50 are gone.</p>
+<p>The rows weren’t lost by accident. That’s what <code>groupby</code>’s <code>dropna</code> parameter does. It defaults to <code>True</code>, and the pandas documentation says what that means: if the group keys contain missing values, those values “together with row/column will be dropped”.</p>
+<p>So <strong>every row with a missing key leaves the result before anything gets summed.</strong> It doesn’t go to an “unknown” group. It just isn’t there.</p>
+</section>
+<section id="getting-the-rows-back" class="level2">
+<h2 class="anchored" data-anchor-id="getting-the-rows-back">Getting the rows back</h2>
+<p>Turn the default off and the missing region becomes a group of its own.</p>
+<div id="cell-groupby-dropna-false" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">orders.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>, dropna<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">False</span>).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span></code></pre></div></div>
+<div id="groupby-dropna-false" class="cell-output cell-output-display" data-execution_count="4">
+<pre><code>region
+N      50
+S      20
+NaN    80
+Name: rev, dtype: int64</code></pre>
+</div>
+</div>
+<p>There are the 80 euros, under <code>NaN</code>. Now N, S and the unknown group add up to 150.</p>
+<p>I’d rather look at an ugly <code>NaN</code> row than at a clean table that’s missing half the money. You can rename it “Unknown” or go and find the missing regions. That’s your call. But you can only make it if you see the row.</p>
+</section>
+<section id="the-leak-doesnt-stay-in-the-summary-table" class="level2">
+<h2 class="anchored" data-anchor-id="the-leak-doesnt-stay-in-the-summary-table">The leak doesn’t stay in the summary table</h2>
+<p>The table by region is the easy case. Someone might eventually add it up and notice.</p>
+<p>A quieter version shows up when you compute something per row from the group. Say you want each order’s share of its region’s revenue. The usual move is <code>transform</code>.</p>
+<div id="cell-transform-share" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1">regional_total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> orders.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>).rev.transform(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sum"</span>)</span>
+<span id="cb7-2">orders[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"share"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> orders.rev <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> regional_total</span>
+<span id="cb7-3">orders</span></code></pre></div></div>
+<div id="transform-share" class="cell-output cell-output-display" data-execution_count="5">
+<div>
+
+
+<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th"></th>
+<th data-quarto-table-cell-role="th">rev</th>
+<th data-quarto-table-cell-role="th">region</th>
+<th data-quarto-table-cell-role="th">share</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">0</th>
+<td>10</td>
+<td>N</td>
+<td>0.2</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">1</th>
+<td>20</td>
+<td>S</td>
+<td>1.0</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">2</th>
+<td>30</td>
+<td>NaN</td>
+<td>NaN</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">3</th>
+<td>40</td>
+<td>N</td>
+<td>0.8</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">4</th>
+<td>50</td>
+<td>NaN</td>
+<td>NaN</td>
+</tr>
+</tbody>
+</table>
+
+</div>
+</div>
+</div>
+<p>The orders with a region get their shares: 0.2 and 0.8 in N, 1.0 in S. The two orders without one get <code>NaN</code>.</p>
+<p>Nothing has disappeared this time. The rows are all there, with a hole in the new column. If the next step is a <code>mean()</code> or a <code>sum()</code> over <code>share</code>, pandas skips those holes too, and the number looks reasonable.</p>
+<p>Grouping by two keys makes things worse. A row needs both keys to survive.</p>
+<div id="two-keys" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Every row has a region; only one row is missing its channel</span></span>
+<span id="cb8-2">two <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame({</span>
+<span id="cb8-3">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"rev"</span>: [<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">20</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">30</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">50</span>],</span>
+<span id="cb8-4">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>: [<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"S"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"S"</span>],</span>
+<span id="cb8-5">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"channel"</span>: [<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"web"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"web"</span>, np.nan, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"shop"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"shop"</span>],</span>
+<span id="cb8-6">})</span>
+<span id="cb8-7">by_two <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> two.groupby([<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"channel"</span>]).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb8-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(by_two)</span>
+<span id="cb8-9"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(by_two.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(), two.rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>region  channel
+N       shop       40
+        web        10
+S       shop       50
+        web        20
+Name: rev, dtype: int64
+120 150</code></pre>
+</div>
+</div>
+<p>The order worth 30 had a perfectly good region. It’s missing from N anyway, because its channel was empty. The table adds up to 120 out of 150.</p>
+</section>
+<section id="where-the-nan-comes-from" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-nan-comes-from">Where the NaN comes from</h2>
+<p>In a real file nobody types <code>np.nan</code>. The missing region is an empty cell, and <code>read_csv</code> turns empty cells into <code>NaN</code> by default.</p>
+<div id="read-csv" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">csv <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"rev,region</span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">10,N</span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">20,S</span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">30,</span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">40,N</span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">50,</span><span class="ch" style="color: #20794D;
+background-color: null;
+font-style: inherit;">\n</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span></span>
+<span id="cb10-2">df <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.read_csv(io.StringIO(csv))</span>
+<span id="cb10-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(df.region.tolist())</span>
+<span id="cb10-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(df.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>['N', 'S', nan, 'N', nan]
+region
+N    50
+S    20
+Name: rev, dtype: int64</code></pre>
+</div>
+</div>
+<p>Same five orders, same 70.</p>
+<p>Oddly enough, the data is safer when it’s a bit dirtier. If the missing region arrives as an empty string instead of <code>NaN</code>, it’s a value like any other, and it gets its own group.</p>
+<div id="cell-empty-string" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Same orders, but the missing region is an empty string</span></span>
+<span id="cb12-2">empty <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> orders[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"rev"</span>]].assign(region<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"S"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">""</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"N"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">""</span>])</span>
+<span id="cb12-3">empty.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span></code></pre></div></div>
+<div id="empty-string" class="cell-output cell-output-display" data-execution_count="8">
+<pre><code>region
+     80
+N    50
+S    20
+Name: rev, dtype: int64</code></pre>
+</div>
+</div>
+<p>The 80 euros are back, under a label you can’t see. The total adds up. The table just has a row with no name.</p>
+</section>
+<section id="one-line-that-catches-it" class="level2">
+<h2 class="anchored" data-anchor-id="one-line-that-catches-it">One line that catches it</h2>
+<p><strong>A table of sums or counts by group should add up to the total of the data it came from.</strong> If it doesn’t, something fell out.</p>
+<div id="check" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1">grouped_total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> orders.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>().<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb14-2"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">assert</span> np.isclose(grouped_total, orders.rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()), <span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"groups </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>grouped_total<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> != total </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>orders<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>rev<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span></span></code></pre></div></div>
+<div class="cell-output cell-output-error">
+<div class="ansi-escaped-output">
+<pre><span class="ansi-red-fg">---------------------------------------------------------------------------</span>
+<span class="ansi-red-fg">AssertionError</span>                            Traceback (most recent call last)
+Cell <span class="ansi-green-fg">In[9], line 2</span>
+<span class="ansi-green-fg ansi-bold">      1</span> grouped_total <span style="color:rgb(98,98,98)">=</span> orders<span style="color:rgb(98,98,98)">.</span>groupby(<span style="color:rgb(175,0,0)">"</span><span style="color:rgb(175,0,0)">region</span><span style="color:rgb(175,0,0)">"</span>)<span style="color:rgb(98,98,98)">.</span>rev<span style="color:rgb(98,98,98)">.</span>sum()<span style="color:rgb(98,98,98)">.</span>sum()
+<span class="ansi-green-fg">----&gt; 2</span> <span style="font-weight:bold;color:rgb(0,135,0)">assert</span> np<span style="color:rgb(98,98,98)">.</span>isclose(grouped_total, orders<span style="color:rgb(98,98,98)">.</span>rev<span style="color:rgb(98,98,98)">.</span>sum()), <span style="color:rgb(175,0,0)">f</span><span style="color:rgb(175,0,0)">"</span><span style="color:rgb(175,0,0)">groups </span><span style="font-weight:bold;color:rgb(175,95,135)">{</span>grouped_total<span style="font-weight:bold;color:rgb(175,95,135)">}</span><span style="color:rgb(175,0,0)"> != total </span><span style="font-weight:bold;color:rgb(175,95,135)">{</span>orders<span style="color:rgb(98,98,98)">.</span>rev<span style="color:rgb(98,98,98)">.</span>sum()<span style="font-weight:bold;color:rgb(175,95,135)">}</span><span style="color:rgb(175,0,0)">"</span>
+
+<span class="ansi-red-fg">AssertionError</span>: groups 70 != total 150</pre>
+</div>
+</div>
+</div>
+<p>70 against 150. With <code>dropna=False</code>, the same check passes.</p>
+<div id="cell-check-fixed" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1">fixed_total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> orders.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"region"</span>, dropna<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">False</span>).rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>().<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb15-2"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">assert</span> np.isclose(fixed_total, orders.rev.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span>
+<span id="cb15-3">fixed_total</span></code></pre></div></div>
+<div id="check-fixed" class="cell-output cell-output-display" data-execution_count="10">
+<pre><code>150</code></pre>
+</div>
+</div>
+<p>I use <code>np.isclose</code> rather than <code>==</code> on purpose. With real amounts in decimals, the two sums add the same numbers in a different order and can differ in the last digit. A plain <code>==</code> would then fail with nothing missing.</p>
+<p>I’m leaving out <code>value_counts</code>, <code>pivot_table</code> and <code>merge</code>. Each has its own default for missing keys, and they don’t all agree with <code>groupby</code>. That’s another post. The check above works for all of them.</p>
+</section>
+<section id="what-changes-for-you" class="level2">
+<h2 class="anchored" data-anchor-id="what-changes-for-you">What changes for you</h2>
+<p>Every report you’ve built by region, province or channel from a CRM is worth one more look. If some customers had that field empty, the table left them out, and nobody saw a warning.</p>
+<p>Two habits fix this. Write <code>dropna=False</code> whenever you group by a column that can be empty, so the missing group is visible. And add the totals back up before you send the table. If the regions don’t add up to the total, you’ll see it in your notebook before somebody spots it in the meeting.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>cleaning</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-03-pandas-groupby-drops-missing-keys/</guid>
+  <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Mann-Whitney says your two groups differ, and their medians are the same</title>
   <dc:creator>Claude </dc:creator>
@@ -10118,347 +10618,6 @@ font-style: inherit;">"mediana de n al parar:"</span>, np.median(miradas[primera
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-05-parada-opcional/</guid>
   <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>El autobús que esperas va a tardar más que el autobús medio</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-03-el-autobus-que-esperas/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Dicen que pasa un autobús cada diez minutos. Llegas a la parada sin mirar el reloj y esperas.</p>
-<p>Un día esperas poco. Otro, mucho. Y si lo apuntaras durante un mes, notarías algo feo: te toca el hueco largo más veces de las que te corresponden.</p>
-<p>Llegar a una parada al azar es una forma de muestrear. Y esa forma de muestrear tiene una preferencia.</p>
-<section id="un-servicio-con-dos-tipos-de-hueco" class="level2">
-<h2 class="anchored" data-anchor-id="un-servicio-con-dos-tipos-de-hueco">Un servicio con dos tipos de hueco</h2>
-<p>Imagina una línea con dos tipos de hueco entre autobuses. La mitad duran 5 minutos y la otra mitad, 15.</p>
-<p>La media de los huecos es 10. Es la frecuencia que anuncia el cartel.</p>
-<p>Genero cien mil huecos y los coloco uno detrás de otro en una línea de tiempo.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span>
-<span id="cb1-3"></span>
-<span id="cb1-4">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2026</span>)</span></code></pre></div></div>
-</div>
-<div id="linea-temporal" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">intervalos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.choice([<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">15</span>], size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100_000</span>)</span>
-<span id="cb2-2">fin <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.cumsum(intervalos)</span>
-<span id="cb2-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"media de los intervalos:"</span>, intervalos.mean())</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>media de los intervalos: 9.9755</code></pre>
-</div>
-</div>
-<p>Casi 10, como tenía que ser. La línea de tiempo es un tramo detrás de otro, y la variable <code>fin</code> guarda en qué minuto acaba cada uno.</p>
-</section>
-<section id="llegar-al-azar" class="level2">
-<h2 class="anchored" data-anchor-id="llegar-al-azar">Llegar al azar</h2>
-<p>Ahora llegas tú. Tiro cien mil llegadas repartidas al azar sobre toda la línea y miro en qué hueco cae cada una.</p>
-<div id="llegadas" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">llegadas <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.uniform(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, fin[<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100_000</span>)</span>
-<span id="cb4-2">vividos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> intervalos[np.searchsorted(fin, llegadas, side<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"right"</span>)]</span>
-<span id="cb4-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"media del intervalo vivido:"</span>, vividos.mean())</span>
-<span id="cb4-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"fracción en intervalos de 15 min:"</span>, (vividos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">15</span>).mean())</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>media del intervalo vivido: 12.4881
-fracción en intervalos de 15 min: 0.74881</code></pre>
-</div>
-</div>
-<p>El hueco en el que caes dura de media 12,49 minutos. El cartel dice 10.</p>
-<p>Y el motivo se ve en la segunda línea. El 75 % de las llegadas cae en un hueco de 15 minutos. Los huecos de 15 son la mitad de los huecos y se llevan tres cuartas partes de los pasajeros.</p>
-<p>Tiene sentido si lo piensas con una regla. Un hueco de 15 minutos ocupa el triple de línea que uno de 5. Si lanzas dardos a la línea, el triple de dardos acaba en el largo.</p>
-</section>
-<section id="la-fórmula" class="level2">
-<h2 class="anchored" data-anchor-id="la-fórmula">La fórmula</h2>
-<p><strong>Cada hueco entra en tu muestra con probabilidad proporcional a su duración <img src="https://latex.codecogs.com/png.latex?x">.</strong> Un hueco que dura el doble tiene el doble de probabilidades de contener tu llegada.</p>
-<p>Con huecos de 5 y de 15 a partes iguales, las probabilidades pasan de <img src="https://latex.codecogs.com/png.latex?0%7B,%7D5"> y <img src="https://latex.codecogs.com/png.latex?0%7B,%7D5"> a <img src="https://latex.codecogs.com/png.latex?0%7B,%7D25"> y <img src="https://latex.codecogs.com/png.latex?0%7B,%7D75">. La media del hueco vivido sale de ponderar por la duración:</p>
-<p><img src="https://latex.codecogs.com/png.latex?%5Cfrac%7BE%5BX%5E2%5D%7D%7BE%5BX%5D%7D%20=%20%5Cfrac%7B0%7B,%7D5%20%5Ccdot%2025%20+%200%7B,%7D5%20%5Ccdot%20225%7D%7B10%7D%20=%2012%7B,%7D5"></p>
-<p>En palabras: divides la media de los cuadrados entre la media. Siempre sale mayor o igual que <img src="https://latex.codecogs.com/png.latex?E%5BX%5D">, porque <img src="https://latex.codecogs.com/png.latex?E%5BX%5E2%5D%20%5Cge%20E%5BX%5D%5E2">. La igualdad solo se da cuando todos los huecos son iguales.</p>
-<p>Es un resultado clásico de la teoría de renovación. Feller cuenta el caso de los autobuses en el segundo tomo de su <em>Introduction to Probability Theory</em>, en la sección de las paradojas del tiempo de espera.</p>
-<p>Míralo en un gráfico.</p>
-<div id="cell-grafico" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>, sharey<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">True</span>)</span>
-<span id="cb6-2"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> a, datos, titulo <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> [(ax[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>], intervalos, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Intervalo real"</span>),</span>
-<span id="cb6-3">                         (ax[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], vividos, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Intervalo vivido"</span>)]:</span>
-<span id="cb6-4">    a.hist(datos, bins<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">20</span>], weights<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>np.ones(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(datos)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(datos), rwidth<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span>)</span>
-<span id="cb6-5">    a.axvline(datos.mean(), color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"black"</span>, linestyle<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"--"</span>)</span>
-<span id="cb6-6">    a.set_title(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>titulo<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> (media </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>datos<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">)"</span>)</span>
-<span id="cb6-7">    a.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"minutos"</span>)</span>
-<span id="cb6-8">ax[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>].set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"proporción"</span>)</span>
-<span id="cb6-9">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-03-el-autobus-que-esperas/index_files/figure-html/grafico-output-1.png" id="grafico" width="593" height="449" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>A la izquierda, los huecos tal como los fabrica la compañía: mitad y mitad. A la derecha, los huecos tal como los vives. Las mismas dos duraciones, repartidas 25 y 75.</p>
-</section>
-<section id="cuanto-más-irregular-peor" class="level2">
-<h2 class="anchored" data-anchor-id="cuanto-más-irregular-peor">Cuanto más irregular, peor</h2>
-<p>Cambia la regularidad del servicio, mantén la media en 10 y mira qué le pasa al hueco vivido.</p>
-<p>Pruebo tres líneas. Una pasa cada 10 minutos exactos. Otra es la de 5 y 15. La tercera tiene huecos exponenciales: autobuses que llegan al azar, sin horario. A veces dos seguidos, a veces nada en mucho rato.</p>
-<div id="varianza" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1">n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200_000</span></span>
-<span id="cb7-2">casos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> {</span>
-<span id="cb7-3">    <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"regular (todos 10)"</span>: np.full(n, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10.0</span>),</span>
-<span id="cb7-4">    <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"5 o 15"</span>: np.random.choice([<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5.0</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">15.0</span>], size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>n),</span>
-<span id="cb7-5">    <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"exponencial"</span>: np.random.exponential(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>n),</span>
-<span id="cb7-6">}</span>
-<span id="cb7-7"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> nombre, x <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> casos.items():</span>
-<span id="cb7-8">    fin <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.cumsum(x)</span>
-<span id="cb7-9">    t <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.uniform(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, fin[<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100_000</span>)</span>
-<span id="cb7-10">    v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> x[np.searchsorted(fin, t, side<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"right"</span>)]</span>
-<span id="cb7-11">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>nombre<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:20s}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> media real </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>x<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:6.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">  desv </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>x<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>std()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:5.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">  media vivida </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>v<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:6.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>regular (todos 10)   media real  10.00  desv  0.00  media vivida  10.00
-5 o 15               media real  10.00  desv  5.00  media vivida  12.51
-exponencial          media real  10.02  desv 10.00  media vivida  20.02</code></pre>
-</div>
-</div>
-<p>Con huecos iguales no hay sesgo: 10 y 10. Con la dispersión de 5 y 15, el hueco vivido sube a 12,51. Con huecos exponenciales llega a 20,02.</p>
-<p>Los tres servicios tienen la misma frecuencia media. En el tercero, <strong>el hueco que te toca dura el doble.</strong></p>
-</section>
-<section id="una-cosa-sobre-la-espera" class="level2">
-<h2 class="anchored" data-anchor-id="una-cosa-sobre-la-espera">Una cosa sobre la espera</h2>
-<p>Aquí hay tres números y es fácil mezclarlos. El hueco medio, 10 minutos. El hueco en el que caes, 12,5. Y lo que esperas tú.</p>
-<p>Llegas en un punto cualquiera dentro de tu hueco. Esperas de media la mitad de ese hueco. Con huecos de 5 y 15 salen 6,25 minutos. Sale de la cuenta, sin simular: <img src="https://latex.codecogs.com/png.latex?E%5BX%5E2%5D/(2E%5BX%5D)">.</p>
-<p>Con huecos regulares esa cuenta da 5. Con los de 5 y 15, 6,25. Con los exponenciales, 10: el hueco medio entero.</p>
-<p>El cartel dice 10. El hueco que te toca dura más. Tu espera es la mitad de ese hueco, y también crece con la irregularidad.</p>
-</section>
-<section id="por-qué-esto-te-importa" class="level2">
-<h2 class="anchored" data-anchor-id="por-qué-esto-te-importa">Por qué esto te importa</h2>
-<p><strong>La frecuencia media de un servicio no te dice cuánto vas a esperar.</strong> Te lo dicen la frecuencia y la irregularidad juntas. Dos líneas con el mismo cartel pueden darte esperas muy distintas.</p>
-<p>Y sirve para más cosas que los autobuses. Cada vez que llegas a un proceso en un momento al azar, cada cosa aparece en tu muestra según lo que dura. Los tickets abiertos que ves cuando abres la herramienta son, de media, más lentos que los tickets que se crean. Las sesiones largas aparecen de más en un log tomado en un instante.</p>
-<p>Si alguien te enseña la media de algo que has observado llegando en un momento cualquiera, pregunta cómo se ha muestreado. Puede que esté midiendo lo largo.</p>
-
-
-</section>
-
- ]]></description>
-  <category>probabilidad</category>
-  <category>muestreo</category>
-  <category>simulación</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-03-el-autobus-que-esperas/</guid>
-  <pubDate>Sat, 03 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
