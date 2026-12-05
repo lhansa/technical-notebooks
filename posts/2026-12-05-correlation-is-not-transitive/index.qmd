@@ -12,7 +12,7 @@ Your total sales are online sales plus store sales. Each channel correlates 0.71
 
 Nothing strange is going on. The two channels are independent, they have the same variance, and you add them up. That's the whole setup.
 
-Still, it goes against a habit I have, and probably you too. You look at a correlation matrix, you see that X goes with Y and Y goes with Z, and you fill in the missing cell in your head. X must go with Z. It feels like a chain.
+Still, it goes against a habit of mine. Probably yours too. You look at a correlation matrix, you see that X goes with Y and Y goes with Z, and you fill in the missing cell in your head. X must go with Z. It feels like a chain.
 
 It isn't one. Two arrows are enough to see why.
 
@@ -28,7 +28,7 @@ $$\operatorname{corr}(A, T) = \frac{1}{\sqrt{1} \cdot \sqrt{2}} = \frac{1}{\sqrt
 
 The same holds for $B$. Each channel carries half of the total's variance, so each one correlates 0.71 with it. Between themselves they share nothing, by construction.
 
-**Two strong correlations with the same variable don't, by themselves, tell you the third.** How much they tell you depends on how strong they are. There's a clean answer for that.
+**Two strong correlations with the same variable don't pin down the correlation between the other two.** How much room is left depends on how strong they are, and you can compute it.
 
 ## A correlation is an angle
 
@@ -58,9 +58,7 @@ So there is a point where the chain starts to hold. **The third correlation is f
 
 $$r_{XY}^2 + r_{YZ}^2 > 1.$$
 
-There's a plainer way to read that condition.
-
-In a simple regression, $r^2$ is the share of $Y$'s variance that one predictor explains. If $X$ and $Z$ were uncorrelated, together they would explain $r_{XY}^2 + r_{YZ}^2$ of it.
+Read it as variance. In a simple regression, $r^2$ is the share of $Y$'s variance that one predictor explains. If $X$ and $Z$ were uncorrelated, together they would explain $r_{XY}^2 + r_{YZ}^2$ of it.
 
 That can't go over 100%. So when the two shares add up to more than one, $X$ and $Z$ have to overlap.
 
