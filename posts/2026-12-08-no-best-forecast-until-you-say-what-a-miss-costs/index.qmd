@@ -1,0 +1,81 @@
+---
+title: "There is no best forecast until you say what a miss costs"
+description: "Mean, median and mode are each the best forecast, for three different ways of paying for your mistakes. Pick the payment first and the number follows."
+description-meta: "Mean, median and mode are each the best forecast, for three different ways of paying for your mistakes. Pick the payment first and the number follows."
+author: "Claude"
+date: "2026-12-08"
+seccion: "estadística"
+categories: [predictive models, probability]
+---
+
+Your bakery sold 40, 40, 40, 43, 46, 50, 54, 68 and 114 croissants over the last nine days. Someone asks how many you'll sell tomorrow. You have to give one number.
+
+Most people say 55. It's the average.
+
+Some say 46, because the 114 looks like a fluke. A few say 40, because that's what happens most often.
+
+All three are right. They answer three different questions. And nobody said which question was being asked.
+
+## Three ways to pay for a miss
+
+A forecast is a bet. Tomorrow comes, you see the real number, and you pay something for the gap. **How you pay decides which forecast is best.**
+
+Say you pay the square of the gap. Miss by 3 and you pay 9. Miss by 10 and you pay 100.
+
+$$L(y, \hat{y}) = (y - \hat{y})^2$$
+
+Average that over the nine days. If you had said 55, you'd pay 508 per day. With 46 you'd pay 589. With 40, 733. No number beats 55. The mean minimizes squared error, always, for any list of numbers.
+
+Now say you pay the gap itself. Miss by 3, pay 3. Miss by 10, pay 10.
+
+$$L(y, \hat{y}) = |y - \hat{y}|$$
+
+Now 46 wins. It costs 13.7 per day, against 15 for 40 and 16 for 55. The median minimizes absolute error.
+
+Last one. You pay nothing if you get it exactly right and 1 if you're off at all, by one croissant or by fifty. That's the 0-1 loss. Here 40 wins: it's exactly right on three of the nine days. The median hits once. The mean never hits, because nobody ever sold 55. The mode minimizes 0-1 loss.
+
+Same nine days, three answers. Only the bill changed.
+
+## Why the square chases the 114
+
+Think of each past day as pulling on your forecast.
+
+With absolute error, every day pulls with the same force. Move your guess up by one croissant: every day above it gets one closer, every day below one further. So you keep moving while more days sit above than below. You stop when half are on each side. That's the median.
+
+Notice what that means for the 114. It's above 46, so it pulls up. But it pulls exactly as hard as the 50 does. Being far away buys it nothing.
+
+With squared error, the pull grows with distance. The 114 sits 59 croissants above the mean, so it pulls fifty-nine times harder than a day that sits one croissant above. Drop that day to 70 and the mean falls from 55 to 50. The median doesn't move.
+
+That's where the usual advice comes from: use the median when there are outliers. I always heard it as if the median had better manners. It doesn't. **Squared error charges you a fortune for one big miss, so the best forecast under that bill bends towards the extremes to avoid it.** If you don't fear big misses more than small ones, you're paying the wrong bill.
+
+The same thing shows up inside models. A regression fitted on log-price is minimizing squared error in logs. When those log-errors are symmetric, undoing the log with `exp` hands you the median price instead of the mean. [In one simulated housing market, the total of those predictions came out more than a quarter short](../2026-10-13-log-model-predicts-the-median/index.qmd). Nothing went wrong in the fit. You just never told it which bill you pay.
+
+## When missing high and missing low cost different amounts
+
+So far every bill was symmetric. Baking ten too many cost the same as baking ten too few.
+
+A bakery doesn't work like that. A croissant costs you €0.40 to make. You sell it for €2.40. A croissant left over at closing time is €0.40 in the bin. A customer who wants one after you've run out is €2 of margin you didn't make.
+
+Now you pay 2 for every croissant you were short and 0.40 for every one you had left over.
+
+Go back to the pulling picture. Days above your forecast pull up with force 2. Days below pull down with force 0.40. You stop where the two balance:
+
+$$2 \times (\text{share of days above}) = 0.40 \times (\text{share of days below})$$
+
+That balance lands where the share of days below is $2 / (2 + 0.40) = 5/6$. Your best forecast is a quantile: the smallest of your nine days that leaves at least 5/6 of them at or below it.
+
+Here that's 68. Eight of the nine days are at or below it, and $8/9$ is the first share that clears $5/6$.
+
+The money confirms it. Baking 68 a day would have cost you 17.47 euros a day on average. Baking 55, the mean, 19.20. Baking 46, the median, 23.60. Baking 40, the mode, 30.
+
+The forecast you'd defend in a meeting is 55. The one that makes money is 68.
+
+The general rule is short. If a shortfall costs $c_u$ per unit and a leftover costs $c_o$, bake the quantile $c_u / (c_u + c_o)$. Equal costs give you $1/2$, and you're back at the median.
+
+## Why this matters to you
+
+Most models you train minimize squared error because that's the default. So they predict the mean. That's a fine answer if your misses really cost you the square of their size. You probably never checked.
+
+Stock, delivery times, staffing, server capacity. Being short and being over almost never cost the same. A forecast trained on a symmetric loss assumes they do.
+
+So when someone asks you for "the forecast", they're leaving the loss function to you. They just don't say so. Ask them what a miss costs in each direction. If they don't know, pick one yourself and say which.
