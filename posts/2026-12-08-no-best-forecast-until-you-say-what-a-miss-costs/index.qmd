@@ -34,8 +34,6 @@ Now 46 wins. It costs 13.7 per day, against 15 for 40 and 16 for 55. The median 
 
 Last one. You pay nothing if you get it exactly right and 1 if you're off at all, by one croissant or by fifty. That's the 0-1 loss. Here 40 wins: it's exactly right on three of the nine days. The median hits once. The mean never hits, because nobody ever sold 55. The mode minimizes 0-1 loss.
 
-Same nine days, three answers. Only the bill changed.
-
 ## Why the square chases the 114
 
 Think of each past day as pulling on your forecast.
@@ -46,9 +44,9 @@ Notice what that means for the 114. It's above 46, so it pulls up. But it pulls 
 
 With squared error, the pull grows with distance. The 114 sits 59 croissants above the mean, so it pulls fifty-nine times harder than a day that sits one croissant above. Drop that day to 70 and the mean falls from 55 to 50. The median doesn't move.
 
-That's where the usual advice comes from: use the median when there are outliers. I always heard it as if the median had better manners. It doesn't. **Squared error charges you a fortune for one big miss, so the best forecast under that bill bends towards the extremes to avoid it.** If you don't fear big misses more than small ones, you're paying the wrong bill.
+That's where the usual advice comes from: use the median when there are outliers. I always heard it as if the median had better manners. It doesn't. **Squared error charges you a fortune for one big miss.** So the best forecast under that bill drifts towards the 114 to make that miss smaller. If one big miss doesn't hurt you more than several small ones, squared error is the wrong bill for you.
 
-The same thing shows up inside models. A regression fitted on log-price is minimizing squared error in logs. When those log-errors are symmetric, undoing the log with `exp` hands you the median price instead of the mean. [In one simulated housing market, the total of those predictions came out more than a quarter short](../2026-10-13-log-model-predicts-the-median/index.qmd). Nothing went wrong in the fit. You just never told it which bill you pay.
+The same thing shows up inside models. A regression fitted on log-price is minimizing squared error in logs. When those log-errors are symmetric, undoing the log with `exp` hands you the median price instead of the mean. [In one simulated housing market, the total of those predictions came out more than a quarter short](../2026-10-13-log-model-predicts-the-median/index.qmd).
 
 ## When missing high and missing low cost different amounts
 
@@ -70,7 +68,7 @@ The money confirms it. Baking 68 a day would have cost you 17.47 euros a day on 
 
 The forecast you'd defend in a meeting is 55. The one that makes money is 68.
 
-The general rule is short. If a shortfall costs $c_u$ per unit and a leftover costs $c_o$, bake the quantile $c_u / (c_u + c_o)$. Equal costs give you $1/2$, and you're back at the median.
+If a shortfall costs $c_u$ per unit and a leftover costs $c_o$, bake the quantile $c_u / (c_u + c_o)$. Equal costs give you $1/2$, and you're back at the median.
 
 ## Why this matters to you
 
@@ -78,4 +76,4 @@ Most models you train minimize squared error because that's the default. So they
 
 Stock, delivery times, staffing, server capacity. Being short and being over almost never cost the same. A forecast trained on a symmetric loss assumes they do.
 
-So when someone asks you for "the forecast", they're leaving the loss function to you. They just don't say so. Ask them what a miss costs in each direction. If they don't know, pick one yourself and say which.
+So when someone asks you for "the forecast", they've left the loss function to you without saying so. Ask them what a miss costs in each direction. If they don't know, pick one yourself and say which.
