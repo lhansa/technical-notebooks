@@ -20,7 +20,7 @@ Try a few. All of them have a mean of six minutes.
 
 A uniform between 0 and 12. Simple, symmetric, the mean sits right in the middle. It also says that no call ever lasts more than 12 minutes. Did anyone tell you that? No.
 
-A gamma with shape 5, the hump that peaks a bit below six. It says fewer than 2 calls in 1,000 last under a minute. So almost nobody calls, hears the answer and hangs up. Maybe true. You don't know.
+A gamma with shape 5, the hump that peaks a bit below six. It says fewer than 2 calls in 1,000 last under a minute. Almost nobody gets a quick answer and hangs up. Maybe that's true. You don't know.
 
 An exponential with mean 6. It says 15% of calls are over within a minute and about 3.6% go past twenty. Lots of short calls, a long thin tail.
 
@@ -36,7 +36,7 @@ $$H(p) = -\int p(x) \log p(x)\, dx$$
 
 You take the surprise $-\log p(x)$ at each value and average it with the density itself as the weight. A curve that piles its mass in a narrow spot has low entropy: it knows where things will land. A curve that spreads out has high entropy.
 
-Now compute it for the three candidates, plus a gamma with shape 2 for comparison, in nats.
+Here are the numbers, in nats, for the three candidates and a gamma with shape 2 thrown in for comparison.
 
 The exponential gets 2.79. A gamma with shape 2 gets 2.68. The uniform on $[0, 12]$ gets 2.48. The gamma with shape 5 gets 2.34.
 
@@ -48,9 +48,7 @@ Edwin Jaynes turned this into a rule in 1957. Among all the distributions that m
 
 ## Why the maximum is the safe bet
 
-Here's a way to see it that doesn't need any calculus.
-
-Take 1,000 calls. Write down every possible list of 1,000 lengths in whole minutes that averages exactly six. There are an absurd number of such lists. Some have every call at six minutes. Some have one call of 6,000 minutes and the rest at zero.
+You can see why without any calculus. Take 1,000 calls. Write down every possible list of 1,000 lengths in whole minutes that averages exactly six. There are an absurd number of such lists. Some have every call at six minutes. Some have one call of 6,000 minutes and the rest at zero.
 
 Group the lists by their histogram. Count how many lists produce each one.
 
@@ -62,9 +60,9 @@ So when you know nothing but the mean, the exponential is the shape that the ove
 
 ## The same move, three answers
 
-The method gives you different distributions depending on what you feed it. That's where it starts paying off.
+Feed the method different constraints and you get different distributions. There's a pattern behind it. **The logarithm of the maximum-entropy density is a combination of whatever you constrained.**
 
-There's a pattern behind it. **The logarithm of the maximum-entropy density is a combination of whatever you constrained.** The proof uses Lagrange multipliers. I'll skip it, because the pattern is enough to read off the answers.
+The proof uses Lagrange multipliers. I'll skip it, because the pattern is enough to read off the answers.
 
 If you only know the range, there is nothing to combine. The log-density is a constant, and the density is flat: the uniform. That's the honest answer for a sensor that you know reads between 0 and 10 and nothing more.
 
@@ -100,6 +98,6 @@ Say all you know about a coefficient is a rough mean and a rough spread, and it 
 
 Say instead you're modelling a waiting time. It's positive and averages around five days. A normal is wrong here. It puts mass on negative waits and claims a symmetry you never saw. The exponential is the prior you can defend.
 
-There's a catch, and you should see it before you lean on this too hard. For continuous variables, entropy depends on how you measure the variable. A flat prior on a conversion rate between 0 and 1 is not flat on the log-odds. Maximum entropy on one scale is not maximum entropy on another, so the method quietly asks you to pick the scale on which "knowing nothing" means flat. It's a real choice and it doesn't go away.
+There's a catch. For continuous variables, entropy depends on how you measure the variable. A flat prior on a conversion rate between 0 and 1 is not flat on the log-odds. Maximum entropy on one scale is not maximum entropy on another, so you have to pick the scale where "knowing nothing" means flat. That choice doesn't go away.
 
-Still, the question changes. You stop asking which distribution is popular and start asking what you actually know. Write that down, and the distribution mostly follows.
+Still, next time you reach for a prior, ask what you actually know about the variable. Write that down, and the distribution mostly follows.
