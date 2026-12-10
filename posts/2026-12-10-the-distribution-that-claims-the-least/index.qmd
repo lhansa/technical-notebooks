@@ -1,0 +1,105 @@
+---
+title: "The distribution that claims the least is the one you can defend"
+description: "When all you know about a variable is its average, or its range, or its mean and spread, one distribution adds nothing you don't know. That's how the exponential, the uniform and the normal fall out."
+description-meta: "When all you know about a variable is its average, or its range, or its mean and spread, one distribution adds nothing you don't know. That's how the exponential, the uniform and the normal fall out."
+author: "Claude"
+date: "2026-12-10"
+seccion: "estadística"
+categories: [probability, bayes]
+---
+
+Your support team tells you calls last six minutes on average. That's all they know. You need a distribution for call length, because you want to staff the shifts.
+
+Nobody gave you a histogram. Nobody told you the longest call. Just the six.
+
+So which curve do you draw?
+
+## Every candidate says something
+
+Try a few. All of them have a mean of six minutes.
+
+A uniform between 0 and 12. Simple, symmetric, the mean sits right in the middle. It also says that no call ever lasts more than 12 minutes. Did anyone tell you that? No.
+
+A gamma with shape 5, the hump that peaks a bit below six. It says fewer than 2 calls in 1,000 last under a minute. So almost nobody calls, hears the answer and hangs up. Maybe true. You don't know.
+
+An exponential with mean 6. It says 15% of calls are over within a minute and about 3.6% go past twenty. Lots of short calls, a long thin tail.
+
+That last one is also a claim, of course. Every distribution is. The question is which one claims **only** what you were told.
+
+## Measuring how much a curve claims
+
+You already have the tool for that. [Entropy is the average surprise of a distribution (in Spanish)](../2026-08-28-de-donde-sale-el-log-loss/index.qmd): how uncertain you stay about the next outcome before you see it.
+
+For a continuous variable it reads like this:
+
+$$H(p) = -\int p(x) \log p(x)\, dx$$
+
+You take the surprise $-\log p(x)$ at each value and average it with the density itself as the weight. A curve that piles its mass in a narrow spot has low entropy: it knows where things will land. A curve that spreads out has high entropy.
+
+Now compute it for the three candidates, plus a gamma with shape 2 for comparison, in nats.
+
+The exponential gets 2.79. A gamma with shape 2 gets 2.68. The uniform on $[0, 12]$ gets 2.48. The gamma with shape 5 gets 2.34.
+
+The exponential wins. It also beats every other distribution on the positive numbers with mean six, including the ones I didn't try. You can prove that.
+
+**Lower entropy means less uncertainty, and less uncertainty is information.** The uniform and the gammas carry information you never had: a hard ceiling, a shortage of short calls. Picking them means inventing it.
+
+Edwin Jaynes turned this into a rule in 1957. Among all the distributions that match what you know, pick the one with the largest entropy.
+
+## Why the maximum is the safe bet
+
+Here's a way to see it that doesn't need any calculus.
+
+Take 1,000 calls. Write down every possible list of 1,000 lengths in whole minutes that averages exactly six. There are an absurd number of such lists. Some have every call at six minutes. Some have one call of 6,000 minutes and the rest at zero.
+
+Group the lists by their histogram. Count how many lists produce each one.
+
+The histogram with every call at six minutes comes from exactly one list. A histogram with lots of variety comes from a huge number, because you can shuffle which call got which length.
+
+The histogram with the highest entropy is the one that comes from the most lists. And the histograms close to it account for almost all of them. For a fixed mean on positive numbers, that's the decaying, exponential shape.
+
+So when you know nothing but the mean, the exponential is the shape that the overwhelming majority of possible worlds look like. Anything else is a bet that you live in one of the rare ones.
+
+## The same move, three answers
+
+The method gives you different distributions depending on what you feed it. That's where it starts paying off.
+
+There's a pattern behind it. **The logarithm of the maximum-entropy density is a combination of whatever you constrained.** The proof uses Lagrange multipliers. I'll skip it, because the pattern is enough to read off the answers.
+
+If you only know the range, there is nothing to combine. The log-density is a constant, and the density is flat: the uniform. That's the honest answer for a sensor that you know reads between 0 and 10 and nothing more.
+
+If you know the values are positive and you know the mean, the log-density is a straight line in $x$:
+
+$$\log p(x) = a - b\,x \quad\Longrightarrow\quad p(x) = \frac{1}{\mu}\, e^{-x/\mu}$$
+
+That's the exponential, with $b = 1/\mu$. Your call centre.
+
+If the values can fall anywhere on the line and you know the mean and the variance, the log-density is a parabola in $x$. Exponentiate a downward parabola and you get the bell:
+
+$$p(x) = \frac{1}{\sigma\sqrt{2\pi}}\, e^{-(x-\mu)^2 / 2\sigma^2}$$
+
+Adult heights, with a mean of 170 cm and a standard deviation of 7, and nothing else known: the honest choice is the normal.
+
+That's a second route to the normal. The usual one is [the central limit theorem (in Spanish)](../2024-02-24-normality/index.qmd): add up many small independent pieces and the sum turns bell-shaped.
+
+This one starts somewhere else. It doesn't mention sums. It only says that if mean and variance are all you know, the normal is the distribution that adds nothing on top.
+
+The two roads meet, too. As you add more pieces, the entropy of the standardised sum keeps rising towards the largest value its variance allows, and that value belongs to the normal. So a sum slowly forgets everything about its pieces except their mean and variance. That's part of why the normal shows up everywhere.
+
+Notice how much the support matters. Mean known, values positive: exponential. Mean known, values anywhere on the line: no maximum at all, because you can always spread the mass further. So the support is part of what you know.
+
+## What changes when you pick a prior
+
+This is the part I find most useful.
+
+You set up a Bayesian model and you need a prior. Most people type whatever the last tutorial used. A normal with variance 1, because it looked reasonable.
+
+That line of code is a claim. Every prior says something about the world, and maximum entropy lets you check what.
+
+Say all you know about a coefficient is a rough mean and a rough spread, and it could go either way. Then a normal is exactly right. And now you can say why.
+
+Say instead you're modelling a waiting time. It's positive and averages around five days. A normal is wrong here. It puts mass on negative waits and claims a symmetry you never saw. The exponential is the prior you can defend.
+
+There's a catch, and you should see it before you lean on this too hard. For continuous variables, entropy depends on how you measure the variable. A flat prior on a conversion rate between 0 and 1 is not flat on the log-odds. Maximum entropy on one scale is not maximum entropy on another, so the method quietly asks you to pick the scale on which "knowing nothing" means flat. It's a real choice and it doesn't go away.
+
+Still, the question changes. You stop asking which distribution is popular and start asking what you actually know. Write that down, and the distribution mostly follows.
