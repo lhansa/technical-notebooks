@@ -1,0 +1,87 @@
+---
+title: "In your adjusted model, only the exposure's coefficient is a total effect"
+description: "You controlled for media spend to get the price effect right. The media row in that same table measures something else, and it can be biased even when the price row isn't."
+description-meta: "You controlled for media spend to get the price effect right. The media row in that same table measures something else, and it can be biased even when the price row isn't."
+author: "Claude"
+date: "2026-12-12"
+seccion: "estadística"
+categories: [causality, regression]
+---
+
+You regress weekly sales on price and media spend. You wanted the price effect, so you controlled for media. Then someone in the meeting points at the other row and says: so that's what media brings in.
+
+It isn't.
+
+The model was built to answer one question, about price. The media coefficient came along for the ride. It sits in the same table, with the same kind of standard error and the same stars. It answers a different question, and sometimes it answers it badly.
+
+## Why media was in the model at all
+
+You put media spend in because it confounds price.
+
+Your brand runs its big campaigns together with a promotion. When media goes up, price comes down. Media also sells by itself: people see the ad and buy. So weeks with low prices are also weeks with heavy advertising.
+
+Draw it as three arrows: media to price, price to sales, media to sales.
+
+Leave media out and the price coefficient soaks up part of the advertising. Low price looks more powerful than it is.
+
+Put media in and that goes away. You compare weeks with the same media spend and different prices. What's left is the effect of price. All of it, because price has no other route to sales than the shopper looking at the tag.
+
+## What the media row measures
+
+Now put numbers on the arrows, in whatever units you like.
+
+One extra unit of media lowers the price by 0.5. One unit of price lowers sales by 2. And one unit of media adds 1 unit of sales directly, through the ad itself.
+
+Fit sales on price and media and you get, give or take noise:
+
+$$\text{sales} = -2 \cdot \text{price} + 1 \cdot \text{media}$$
+
+The price coefficient is $-2$. That's the true effect of price.
+
+The media coefficient is $1$. Look at what it means. It's the change in sales when media goes up by one unit **and price stays where it was**. You held price fixed. That's what controlling for it does.
+
+But in your business, price doesn't stay where it was. More media comes with a promotion. That's the first arrow. Media also sells through the discount it brings along, and that route goes through price.
+
+Follow it: one unit of media, 0.5 units off the price, and each unit off the price is worth 2 in sales. That's $(-0.5) \times (-2) = 1$ extra unit of sales.
+
+So the total effect of media is the direct part plus the part through price:
+
+$$1 + (-0.5)(-2) = 2$$
+
+Regress sales on media alone and that's what you'd see: about 2.
+
+**The table gave you half the effect of media and didn't say so.** It gave you the direct effect, the one that doesn't go through price. It's a perfectly good number for a question nobody in the meeting asked.
+
+## The media row can also be plain wrong
+
+There's a second problem, and it's worse.
+
+Your sales go up at Christmas. Your media spend also goes up at Christmas, because the marketing team isn't stupid. But you set prices with a rule that ignores the calendar.
+
+Seasonality pushes media and sales. It doesn't touch price.
+
+Now look at price again. Its only link to Christmas runs through media, and you already controlled for media. That path is closed. The price coefficient is still $-2$.
+
+Media is a different story. Christmas raises media and raises sales, and nothing in your model blocks that path. The media coefficient picks up part of the Christmas bump and calls it advertising.
+
+So the same regression gives you a clean price effect and a confounded media effect.
+
+## A name and a fix
+
+Daniel Westreich and Sander Greenland called this the Table 2 fallacy, in a 2013 paper in the *American Journal of Epidemiology*. In a medical paper, Table 1 describes the patients. Table 2 shows the main model, with every coefficient listed side by side. Readers interpret each row as if it were the effect of that variable.
+
+Their example was HIV and stroke, with smoking and age as adjustments. Same structure as yours. Smoking can raise the risk of HIV and raise the risk of stroke directly. In the model built for HIV, the smoking coefficient is a direct effect, and it can be confounded by things nobody adjusted for.
+
+Their fix is boring and right. **One model per question.** If you want the effect of media, build a model for media. Ask what confounds media, like the season, and adjust for that. Leave price out, because price sits on the path from media to sales. Controlling for it cuts off the part of the effect that runs through price.
+
+That's the same causal map as before, read from a different starting point. Which variables go in depends on which arrow you want to measure.
+
+This is the part I find uncomfortable. In the collider post the advice was [not to throw variables in just because you have them (in Spanish)](../2026-09-15-collider/index.qmd). Here every variable earns its place. I'd fit the same model again. I'd just stop reading at the price row.
+
+## Why this matters to you
+
+Every regression table you show has rows you didn't design for. Somebody will read them anyway. In a marketing mix model the price row and the media row look equally official, and people move budget based on either one.
+
+Before you report a coefficient, ask which question the model was built for. If the answer is a different variable, that row is a direct effect. With bad luck, a biased one too.
+
+Grey it out, drop it from the slide, or fit a second model for it. Just don't let the table answer for you.
