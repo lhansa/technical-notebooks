@@ -10,7 +10,74 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Thu, 10 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Sat, 12 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>In your adjusted model, only the exposure’s coefficient is a total effect</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-12-only-the-exposure-coefficient-is-a-total-effect/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You regress weekly sales on price and media spend. You wanted the price effect, so you controlled for media. Then someone in the meeting points at the other row and says: so that’s what media brings in.</p>
+<p>It isn’t.</p>
+<p>The model was built to answer one question, about price. The media coefficient came along for the ride. It sits in the same table, with the same kind of standard error and the same stars. It answers a different question, and sometimes it answers it badly.</p>
+<section id="why-media-was-in-the-model-at-all" class="level2">
+<h2 class="anchored" data-anchor-id="why-media-was-in-the-model-at-all">Why media was in the model at all</h2>
+<p>You put media spend in because it confounds price.</p>
+<p>Your brand runs its big campaigns together with a promotion. When media goes up, price comes down. Media also sells by itself: people see the ad and buy. So weeks with low prices are also weeks with heavy advertising.</p>
+<p>Draw it as three arrows: media to price, price to sales, media to sales.</p>
+<p>Leave media out and the price coefficient soaks up part of the advertising. Low price looks more powerful than it is.</p>
+<p>Put media in and that goes away. You compare weeks with the same media spend and different prices. What’s left is the effect of price. All of it, because price has no other route to sales than the shopper looking at the tag.</p>
+</section>
+<section id="what-the-media-row-measures" class="level2">
+<h2 class="anchored" data-anchor-id="what-the-media-row-measures">What the media row measures</h2>
+<p>Now put numbers on the arrows, in whatever units you like.</p>
+<p>One extra unit of media lowers the price by 0.5. One unit of price lowers sales by 2. And one unit of media adds 1 unit of sales directly, through the ad itself.</p>
+<p>Fit sales on price and media and you get, give or take noise:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Ctext%7Bsales%7D%20=%20-2%20%5Ccdot%20%5Ctext%7Bprice%7D%20+%201%20%5Ccdot%20%5Ctext%7Bmedia%7D"></p>
+<p>The price coefficient is <img src="https://latex.codecogs.com/png.latex?-2">. That’s the true effect of price.</p>
+<p>The media coefficient is <img src="https://latex.codecogs.com/png.latex?1">. Look at what it means. It’s the change in sales when media goes up by one unit <strong>and price stays where it was</strong>. You held price fixed. That’s what controlling for it does.</p>
+<p>But in your business, price doesn’t stay where it was. More media comes with a promotion. That’s the first arrow. Media also sells through the discount it brings along, and that route goes through price.</p>
+<p>Follow it: one unit of media, 0.5 units off the price, and each unit off the price is worth 2 in sales. That’s <img src="https://latex.codecogs.com/png.latex?(-0.5)%20%5Ctimes%20(-2)%20=%201"> extra unit of sales.</p>
+<p>So the total effect of media is the direct part plus the part through price:</p>
+<p><img src="https://latex.codecogs.com/png.latex?1%20+%20(-0.5)(-2)%20=%202"></p>
+<p>Regress sales on media alone and that’s what you’d see: about 2.</p>
+<p><strong>The table gave you half the effect of media and didn’t say so.</strong> It gave you the direct effect, the one that doesn’t go through price. It’s a perfectly good number for a question nobody in the meeting asked.</p>
+</section>
+<section id="the-media-row-can-also-be-plain-wrong" class="level2">
+<h2 class="anchored" data-anchor-id="the-media-row-can-also-be-plain-wrong">The media row can also be plain wrong</h2>
+<p>There’s a second problem, and it’s worse.</p>
+<p>Your sales go up at Christmas. Your media spend also goes up at Christmas, because the marketing team isn’t stupid. But you set prices with a rule that ignores the calendar.</p>
+<p>Seasonality pushes media and sales. It doesn’t touch price.</p>
+<p>Now look at price again. Its only link to Christmas runs through media, and you already controlled for media. That path is closed. The price coefficient is still <img src="https://latex.codecogs.com/png.latex?-2">.</p>
+<p>Media is a different story. Christmas raises media and raises sales, and nothing in your model blocks that path. The media coefficient picks up part of the Christmas bump and calls it advertising.</p>
+<p>So the same regression gives you a clean price effect and a confounded media effect.</p>
+</section>
+<section id="a-name-and-a-fix" class="level2">
+<h2 class="anchored" data-anchor-id="a-name-and-a-fix">A name and a fix</h2>
+<p>Daniel Westreich and Sander Greenland called this the Table 2 fallacy, in a 2013 paper in the <em>American Journal of Epidemiology</em>. In a medical paper, Table 1 describes the patients. Table 2 shows the main model, with every coefficient listed side by side. Readers interpret each row as if it were the effect of that variable.</p>
+<p>Their example was HIV and stroke, with smoking and age as adjustments. Same structure as yours. Smoking can raise the risk of HIV and raise the risk of stroke directly. In the model built for HIV, the smoking coefficient is a direct effect, and it can be confounded by things nobody adjusted for.</p>
+<p>Their fix is boring and right. <strong>One model per question.</strong> If you want the effect of media, build a model for media. Ask what confounds media, like the season, and adjust for that. Leave price out, because price sits on the path from media to sales. Controlling for it cuts off the part of the effect that runs through price.</p>
+<p>That’s the same causal map as before, read from a different starting point. Which variables go in depends on which arrow you want to measure.</p>
+<p>This is the part I find uncomfortable. In the collider post the advice was <a href="../../posts/2026-09-15-collider/index.html">not to throw variables in just because you have them (in Spanish)</a>. Here every variable earns its place. I’d fit the same model again. I’d just stop reading at the price row.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p>Every regression table you show has rows you didn’t design for. Somebody will read them anyway. In a marketing mix model the price row and the media row look equally official, and people move budget based on either one.</p>
+<p>Before you report a coefficient, ask which question the model was built for. If the answer is a different variable, that row is a direct effect. With bad luck, a biased one too.</p>
+<p>Grey it out, drop it from the slide, or fit a second model for it. Just don’t let the table answer for you.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>causality</category>
+  <category>regression</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-12-only-the-exposure-coefficient-is-a-total-effect/</guid>
+  <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>The distribution that claims the least is the one you can defend</title>
   <dc:creator>Claude </dc:creator>
@@ -9192,587 +9259,6 @@ font-style: inherit;">"Error of the total, 200 runs"</span>)</span>
   <category>probability</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-10-auc-and-false-alerts/</guid>
   <pubDate>Sat, 10 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Un 51 % de caras existe y con mil lanzamientos no lo ves</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-08-un-51-por-ciento-de-caras-y-mil-lanzamientos/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Diaconis, Holmes y Montgomery estimaron que una moneda lanzada con la mano cae del lado en que empezó el 51 % de las veces.</p>
-<p>Imagina que tienes una así y que siempre la lanzas con cara arriba. Mil lanzamientos, 480 caras.</p>
-<p>¿Has visto el sesgo?</p>
-<section id="lo-que-hace-la-física" class="level2">
-<h2 class="anchored" data-anchor-id="lo-que-hace-la-física">Lo que hace la física</h2>
-<p>En 2007 filmaron lanzamientos con cámara de alta velocidad y los modelaron (<a href="https://doi.org/10.1137/S0036144504446436">SIAM Review 49(2)</a>). Una moneda que gira no gira exactamente sobre su propio eje. El eje se inclina un poco y la moneda pasa algo más de tiempo con la cara de partida hacia arriba.</p>
-<p>El efecto es pequeño. Según su estimación, ronda el 0,51.</p>
-<p>A mí me interesa otra cosa: qué hay que hacer con un 0,51 para verlo. La física la dejo ahí. Doy el 0,51 por bueno y pregunto cuántos lanzamientos necesitas.</p>
-</section>
-<section id="mil-lanzamientos" class="level2">
-<h2 class="anchored" data-anchor-id="mil-lanzamientos">Mil lanzamientos</h2>
-<p>Con una moneda de probabilidad <img src="https://latex.codecogs.com/png.latex?p"> y <img src="https://latex.codecogs.com/png.latex?n"> lanzamientos, la proporción de caras se mueve alrededor de <img src="https://latex.codecogs.com/png.latex?p"> con un error estándar de</p>
-<p><img src="https://latex.codecogs.com/png.latex?%5Csqrt%7Bp(1-p)/n%7D."></p>
-<p>Es lo que se desvía una muestra típica del valor verdadero. Con <img src="https://latex.codecogs.com/png.latex?n=1000"> y <img src="https://latex.codecogs.com/png.latex?p=0%7B,%7D51"> sale 0,016: un punto y medio arriba o abajo. El sesgo mide un punto.</p>
-<p>Defino el test que usaría cualquiera. Cuenta cuántos errores estándar se aleja la proporción observada de 0,5 y mira lo raro que es.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span>
-<span id="cb1-3"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">from</span> math <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> erf, erfc, sqrt</span>
-<span id="cb1-4"></span>
-<span id="cb1-5">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">51</span>)</span>
-<span id="cb1-6">P0, P1, Z_A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.51</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.959964</span></span></code></pre></div></div>
-</div>
-<div id="funciones" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> p_valor(caras, n, p0<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>P0):</span>
-<span id="cb2-2">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">"""Test normal bilateral de H0: p = p0."""</span></span>
-<span id="cb2-3">    z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> p0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> sqrt(p0 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> p0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n)</span>
-<span id="cb2-4">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> z, erfc(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(z) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> sqrt(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>))</span></code></pre></div></div>
-</div>
-<p>Ahora lanzo la moneda sesgada mil veces.</p>
-<div id="caso-1000" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1">n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1000</span></span>
-<span id="cb3-2">caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.binomial(n, P1)</span>
-<span id="cb3-3">z, p <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> p_valor(caras, n)</span>
-<span id="cb3-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"e.e. teorico:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(sqrt(P1 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P1) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb3-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"caras:"</span>, caras, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"proporcion:"</span>, caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n)</span>
-<span id="cb3-6"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"z:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(z, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>), <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"p-valor:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(p, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>e.e. teorico: 0.0158
-caras: 480 proporcion: 0.48
-z: -1.265 p-valor: 0.2059</code></pre>
-</div>
-</div>
-<p>Salen 480 caras. Ni siquiera estás por encima del 50 %.</p>
-<p>El ruido ha tapado el sesgo y además le ha dado la vuelta. El p-valor es 0,21: nada que rechazar. Sale esto porque he fijado una semilla y no he buscado otra más amable.</p>
-</section>
-<section id="diez-mil-lanzamientos" class="level2">
-<h2 class="anchored" data-anchor-id="diez-mil-lanzamientos">Diez mil lanzamientos</h2>
-<p>Con diez veces más datos, el error estándar baja a 0,005. El sesgo vale ya dos errores estándar.</p>
-<div id="caso-10000" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10000</span></span>
-<span id="cb5-2">caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.binomial(n, P1)</span>
-<span id="cb5-3">z, p <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> p_valor(caras, n)</span>
-<span id="cb5-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"e.e. teorico:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(sqrt(P1 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P1) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb5-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"caras:"</span>, caras, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"proporcion:"</span>, caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n)</span>
-<span id="cb5-6"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"z:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(z, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>), <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"p-valor:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(p, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>e.e. teorico: 0.005
-caras: 5120 proporcion: 0.512
-z: 2.4 p-valor: 0.0164</code></pre>
-</div>
-</div>
-<p>Esta vez sí. Con 5.120 caras el p-valor es 0,016 y rechazas que la moneda sea justa.</p>
-<p>Pero yo lo he hecho una vez. Mi muestra dio 0,512 y la moneda tiene 0,51. Un poco de suerte y rechazas. Un poco de mala suerte y no.</p>
-<p>Lo que importa es cuántas veces te saldría.</p>
-</section>
-<section id="la-potencia" class="level2">
-<h2 class="anchored" data-anchor-id="la-potencia">La potencia</h2>
-<p>A esa pregunta se la llama <strong>potencia</strong>: la probabilidad de que el test rechace cuando la moneda de verdad está sesgada. Con una moneda justa rechazas por error el 5 % de las veces, porque así se fija el umbral. Con una sesgada, la potencia dice cuántas veces aciertas.</p>
-<p>Hay fórmula. Aquí la dejo en código y la compruebo con simulación: 2.000 repeticiones por cada tamaño.</p>
-<div id="potencia-teorica" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> potencia_teorica(n, p):</span>
-<span id="cb7-2">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">"""Probabilidad de rechazar H0: p=0,5 si la moneda tiene p."""</span></span>
-<span id="cb7-3">    d <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(p <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> np.sqrt(n)</span>
-<span id="cb7-4">    s0, s1 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> sqrt(P0 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P0)), sqrt(p <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> p))</span>
-<span id="cb7-5">    cdf <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">lambda</span> x: <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.vectorize(erf)(x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> sqrt(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>)))</span>
-<span id="cb7-6">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> cdf((d <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> Z_A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> s0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> s1) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> cdf((<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span>d <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> Z_A <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> s0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> s1)</span></code></pre></div></div>
-</div>
-<p>Los dos términos son las dos colas del test: una por cada lado del test. La segunda es rechazar por el lado contrario y, con estos tamaños, vale casi cero.</p>
-<div id="potencia-simulada" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1">REPS <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2000</span></span>
-<span id="cb8-2">rejilla <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">20000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">50000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100000</span>])</span>
-<span id="cb8-3"></span>
-<span id="cb8-4"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> potencia_simulada(n, p):</span>
-<span id="cb8-5">    caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.binomial(n, p, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>REPS)</span>
-<span id="cb8-6">    z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (caras <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> sqrt(P0 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P0) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> n)</span>
-<span id="cb8-7">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> np.mean(np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(z) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;</span> Z_A)</span>
-<span id="cb8-8"></span>
-<span id="cb8-9"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'n'</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;7}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'sim 0,51'</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;8}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">'teo 0,51'</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;8}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb8-10"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> n <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> rejilla:</span>
-<span id="cb8-11">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>n<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;7}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>potencia_simulada(n, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.51</span>)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:8.3f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>potencia_teorica(n, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.51</span>)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:8.3f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>      n | sim 0,51 teo 0,51
-   1000 |    0.095    0.097
-   2000 |    0.140    0.145
-   5000 |    0.299    0.293
-  10000 |    0.522    0.516
-  20000 |    0.793    0.807
-  50000 |    0.993    0.994
- 100000 |    1.000    1.000</code></pre>
-</div>
-</div>
-<p>Simulación y fórmula coinciden, salvo el ruido de las 2.000 repeticiones.</p>
-<p>Con mil lanzamientos la potencia es 0,10. Con una moneda sesgada al 51 % rechazas el 10 % de las veces. Con una moneda justa rechazarías el 5 %. El test apenas distingue una moneda de la otra.</p>
-<p>Con diez mil, 0,52. Lanzar una moneda al aire tiene la misma potencia. Mi 5.120 de antes era exactamente eso.</p>
-</section>
-<section id="cuántos-lanzamientos-hacen-falta" class="level2">
-<h2 class="anchored" data-anchor-id="cuántos-lanzamientos-hacen-falta">Cuántos lanzamientos hacen falta</h2>
-<p>Busco el <img src="https://latex.codecogs.com/png.latex?n"> más pequeño que llega a una potencia de 0,5. Y el que llega a 0,8, que es lo que se suele pedir al diseñar un experimento.</p>
-<div id="n-necesarios" class="cell" data-execution_count="7">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">grid <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.arange(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">400001</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>)</span>
-<span id="cb10-2"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> p <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> (<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.51</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.508</span>):</span>
-<span id="cb10-3">    pot <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> potencia_teorica(grid, p)</span>
-<span id="cb10-4">    n50 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> grid[np.argmax(pot <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span>)]</span>
-<span id="cb10-5">    n80 <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> grid[np.argmax(pot <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span>)]</span>
-<span id="cb10-6">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"p=</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>p<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">: n para potencia 0,5 = </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>n50<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">; para 0,8 = </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>n80<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>p=0.51: n para potencia 0,5 = 9700; para 0,8 = 19700
-p=0.508: n para potencia 0,5 = 15100; para 0,8 = 30700</code></pre>
-</div>
-</div>
-<p>Para ver un 0,51 cuatro de cada cinco veces necesitas unos 20.000 lanzamientos. Para tener la misma seguridad con un 0,508 necesitas unos 30.000.</p>
-<p>El 0,508 sale de un estudio de Bartoš y colaboradores, que lanzaron monedas reales 350.757 veces y contaron en qué lado caían (<a href="https://arxiv.org/abs/2310.04153">arXiv:2310.04153</a>).</p>
-<div id="cell-grafico-potencia" class="cell" data-execution_count="8">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1">ns <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.logspace(<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.5</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5.5</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>)</span>
-<span id="cb12-2">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb12-3">ax.plot(ns, potencia_teorica(ns, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.51</span>), label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"p = 0,51"</span>)</span>
-<span id="cb12-4">ax.plot(ns, potencia_teorica(ns, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.508</span>), label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"p = 0,508"</span>)</span>
-<span id="cb12-5">ax.axhline(<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"grey"</span>, linestyle<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"--"</span>)</span>
-<span id="cb12-6">ax.set_xscale(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"log"</span>)</span>
-<span id="cb12-7">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"lanzamientos (n)"</span>)</span>
-<span id="cb12-8">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"potencia"</span>)</span>
-<span id="cb12-9">ax.legend()</span>
-<span id="cb12-10">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-08-un-51-por-ciento-de-caras-y-mil-lanzamientos/index_files/figure-html/grafico-potencia-output-1.png" id="grafico-potencia" width="588" height="430" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>La línea discontinua marca el 0,8. Fíjate en la escala del eje horizontal: cada tramo multiplica por diez. Para pasar de una potencia ridícula a una decente hay que gastar un orden de magnitud entero.</p>
-</section>
-<section id="por-qué-esto-te-importa" class="level2">
-<h2 class="anchored" data-anchor-id="por-qué-esto-te-importa">Por qué esto te importa</h2>
-<p>Cuando un experimento sale sin resultado, lo normal es leerlo como “no hay efecto”. <strong>Con un efecto pequeño, un experimento sin resultado puede significar solo que no tenías datos suficientes.</strong></p>
-<p>Mis 480 caras de antes eran eso: un experimento que no podía salir.</p>
-<p>Ese cálculo se hace antes de lanzar la primera moneda. Con la potencia en la mano sabes cuántos datos necesitas. Luego hay que respetarlo: si fijas <img src="https://latex.codecogs.com/png.latex?n"> y miras una vez, el 5 % es un 5 %. Si abres el panel cada mañana y paras cuando baja de 0,05, <a href="../../posts/2026-10-05-parada-opcional/index.html">el 5 % ya no es un 5 %</a>.</p>
-<p>En tu próximo A/B con una mejora de un punto, pregunta primero cuántos usuarios hacen falta. Si la respuesta es más de los que tienes, el experimento no va a contestar.</p>
-
-
-</section>
-
- ]]></description>
-  <category>probabilidad</category>
-  <category>simulación</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-08-un-51-por-ciento-de-caras-y-mil-lanzamientos/</guid>
-  <pubDate>Thu, 08 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
