@@ -10,7 +10,645 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Sat, 12 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Tue, 15 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>With five counties, your mixed model often decides they are all the same</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You fit a mixed model to get a different intercept for each county. It hands you back one number for all of them.</p>
+<p>The variance between counties is zero. The summary table says the fit converged.</p>
+<p>You asked for partial pooling and got complete pooling. The model looked at five counties and decided they were the same county.</p>
+<p>They weren’t. I made them up, and I made them different.</p>
+<p>I took the two spreads from <a href="../../posts/2026-09-20-el-condado-mas-radiactivo-tiene-dos-casas/index.html">the Minnesota radon counties (in Spanish)</a>. There, with 85 counties, the mixed model put the spread between counties at <img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha%20=%200.315">. The spread between houses in the same county, once you account for the floor, came out at <img src="https://latex.codecogs.com/png.latex?%5Csigma_y%20=%200.726">. Here those are the truth. Each county gets five houses, which was the median in the real data.</p>
+<p>Then I cut the number of counties.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> os</span>
+<span id="cb1-2">os.environ[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"OMP_NUM_THREADS"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"1"</span>  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># tiny matrices: threads only slow things down</span></span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> pandas <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> pd</span>
+<span id="cb1-5"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-6"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> statsmodels.formula.api <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> smf</span></code></pre></div></div>
+</div>
+<div id="params" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">SIGMA_ALPHA <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.315</span>  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># sd between counties</span></span>
+<span id="cb2-2">SIGMA_Y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.726</span>      <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># sd between houses in the same county</span></span>
+<span id="cb2-3">MU <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.5</span>             <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># roughly the radon model's intercept</span></span>
+<span id="cb2-4">N <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>                <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># houses per county</span></span>
+<span id="cb2-5"></span>
+<span id="cb2-6"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> simulate(J):</span>
+<span id="cb2-7">    county <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.repeat(np.arange(J), N)</span>
+<span id="cb2-8">    alpha <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.normal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, SIGMA_ALPHA, J)</span>
+<span id="cb2-9">    y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> MU <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> alpha[county] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, SIGMA_Y, J <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> N)</span>
+<span id="cb2-10">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> pd.DataFrame({<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y"</span>: y, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>: county, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"truth"</span>: MU <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> alpha[county]})</span></code></pre></div></div>
+</div>
+<section id="five-counties-one-number" class="level2">
+<h2 class="anchored" data-anchor-id="five-counties-one-number">Five counties, one number</h2>
+<p>Five counties, 25 houses, a random intercept per county. The first seed I tried.</p>
+<div id="one-fit" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)</span>
+<span id="cb3-2">df5 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> simulate(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>)</span>
+<span id="cb3-3"></span>
+<span id="cb3-4">model <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y ~ 1"</span>, df5, groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df5[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>])</span>
+<span id="cb3-5">fit5 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> model.fit(reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb3-6"></span>
+<span id="cb3-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(fit5.summary())</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>        Mixed Linear Model Regression Results
+======================================================
+Model:            MixedLM Dependent Variable: y       
+No. Observations: 25      Method:             REML    
+No. Groups:       5       Scale:              0.5856  
+Min. group size:  5       Log-Likelihood:     -29.2428
+Max. group size:  5       Converged:          Yes     
+Mean group size:  5.0                                 
+------------------------------------------------------
+             Coef. Std.Err.   z    P&gt;|z| [0.025 0.975]
+------------------------------------------------------
+Intercept    2.132    0.153 13.930 0.000  1.832  2.432
+Group Var    0.000                                    
+======================================================
+</code></pre>
+</div>
+</div>
+<p>Look at the last row. <code>Group Var 0.000</code>.</p>
+<p>Now the counties one by one: their true level, the mean of their five houses, the estimated spread between counties, and what the model says.</p>
+<div id="one-fit-means" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">by_county <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df5.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>)</span>
+<span id="cb5-2"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"true level:  "</span>, by_county[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"truth"</span>].first().<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).tolist())</span>
+<span id="cb5-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county mean: "</span>, by_county[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y"</span>].mean().<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).tolist())</span>
+<span id="cb5-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sigma_alpha: "</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(np.sqrt(fit5.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>))</span>
+<span id="cb5-5"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"model says:  "</span>,</span>
+<span id="cb5-6">      [<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(fit5.fe_params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> v.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>], <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)</span>
+<span id="cb5-7">       <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> fit5.random_effects.values()])</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>true level:   [2.06, 1.63, 1.81, 2.21, 2.09]
+county mean:  [2.07, 2.05, 1.97, 2.28, 2.29]
+sigma_alpha:  0.0012
+model says:   [2.13, 2.13, 2.13, 2.13, 2.13]</code></pre>
+</div>
+</div>
+<p>The true levels go from 1.63 to 2.21. That’s a real gap. In radon terms, the top county has about 80% more gas than the bottom one.</p>
+<p>The model gives all five the same 2.13. That’s the plain mean of the 25 houses. You could have got it with <code>df5["y"].mean()</code> and skipped the mixed model.</p>
+<p>statsmodels does say something, to be fair. Behind the table it fires warnings: the optimizer failed, it retried with another one, and “the MLE may be on the boundary of the parameter space”. In a notebook with warnings switched off, or in a pipeline that logs them somewhere nobody reads, you see the table. And the table says <code>Converged: Yes</code>.</p>
+</section>
+<section id="where-the-zero-comes-from" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-zero-comes-from">Where the zero comes from</h2>
+<p>The county means do differ: 1.97 to 2.29. So why does the model throw that away?</p>
+<p>Because the county means would differ anyway. Each one is an average of five noisy houses. With <img src="https://latex.codecogs.com/png.latex?%5Csigma_y%20=%200.726">, the noise in a five-house mean has a standard deviation of <img src="https://latex.codecogs.com/png.latex?0.726/%5Csqrt%7B5%7D%20%5Capprox%200.32">.</p>
+<p>That’s the same size as the real spread between counties, 0.315. <strong>Half of the variance you see between county means is noise.</strong> The model has to subtract it before it can call anything a county effect.</p>
+<p>The subtraction is easiest to see with the old analysis-of-variance estimator. It compares two mean squares. The one between counties measures how far the county means are from each other. The one within counties measures how far the houses are from their own county mean.</p>
+<p>If counties didn’t differ at all, both would estimate the same thing, <img src="https://latex.codecogs.com/png.latex?%5Csigma_y%5E2">. If they do differ, the between one gets an extra <img src="https://latex.codecogs.com/png.latex?n%5Csigma_%5Calpha%5E2"> on top. So the estimate of the county variance is what’s left:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Chat%5Csigma_%5Calpha%5E2%20=%20%5Cfrac%7BMS_%7B%5Ctext%7Bbetween%7D%7D%20-%20MS_%7B%5Ctext%7Bwithin%7D%7D%7D%7Bn%7D"></p>
+<p>Here it is for the five counties above.</p>
+<div id="moments" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> moments(df):</span>
+<span id="cb7-2">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""Between- and within-county mean squares, balanced groups."""</span></span>
+<span id="cb7-3">    g <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>)[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y"</span>]</span>
+<span id="cb7-4">    J <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> g.ngroups</span>
+<span id="cb7-5">    ms_between <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> N <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> ((g.mean() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y"</span>].mean()) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> (J <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>)</span>
+<span id="cb7-6">    ms_within <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> ((df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> g.transform(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"mean"</span>)) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> (J <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> (N <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>))</span>
+<span id="cb7-7">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> ms_between, ms_within</span>
+<span id="cb7-8"></span>
+<span id="cb7-9">ms_b, ms_w <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> moments(df5)</span>
+<span id="cb7-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"MS between: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>ms_b<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   MS within: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>ms_w<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb7-11"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"sigma_alpha^2 estimate: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>(ms_b <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> ms_w) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> N<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>MS between: 0.106   MS within: 0.682
+sigma_alpha^2 estimate: -0.115</code></pre>
+</div>
+</div>
+<p>Negative. The county means are closer to each other than five-house averages from identical counties would usually be. A variance can’t be negative, so REML does the only thing it can and stops at zero.</p>
+<p>From there everything follows. The amount a mixed model trusts each county is the shrinkage factor from <a href="../../posts/2026-11-12-highest-of-ten-estimates-overshoots/index.html">the ten-estimates post</a>:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Cfrac%7B%5Csigma_%5Calpha%5E2%7D%7B%5Csigma_%5Calpha%5E2%20+%20%5Csigma_y%5E2/n%7D"></p>
+<p>With <img src="https://latex.codecogs.com/png.latex?%5Chat%5Csigma_%5Calpha%5E2%20=%200"> the factor is zero. Every county gets pulled all the way to the overall mean.</p>
+</section>
+<section id="how-often-it-happens" class="level2">
+<h2 class="anchored" data-anchor-id="how-often-it-happens">How often it happens</h2>
+<p>Once could be bad luck. So I repeated it: 300 simulated datasets for each number of counties, always five houses per county, always the same true spreads.</p>
+<p>For each fit I check two things. Whether REML puts <img src="https://latex.codecogs.com/png.latex?%5Chat%5Csigma_%5Calpha"> at zero, and whether <img src="https://latex.codecogs.com/png.latex?MS_%7B%5Ctext%7Bbetween%7D%7D"> came out smaller than <img src="https://latex.codecogs.com/png.latex?MS_%7B%5Ctext%7Bwithin%7D%7D">.</p>
+<p>One detail first. With its default settings, statsmodels stops near the boundary instead of on it. In the fit above <img src="https://latex.codecogs.com/png.latex?%5Chat%5Csigma_%5Calpha"> was 0.0012, which the table rounds to zero. To count zeros cleanly I switch to the Powell optimizer, which gets much closer, and I count anything below 0.0001 as zero.</p>
+<div id="simulation" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2026</span>)</span>
+<span id="cb9-2">Js <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">20</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">85</span>]</span>
+<span id="cb9-3">R <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">300</span></span>
+<span id="cb9-4"></span>
+<span id="cb9-5">rows <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> []</span>
+<span id="cb9-6"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> J <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> Js:</span>
+<span id="cb9-7">    zero, negative <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [], []</span>
+<span id="cb9-8">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> _ <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(R):</span>
+<span id="cb9-9">        df <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> simulate(J)</span>
+<span id="cb9-10">        fit <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"y ~ 1"</span>, df, groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).fit(</span>
+<span id="cb9-11">            reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>, method<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"powell"</span>)</span>
+<span id="cb9-12">        zero.append(np.sqrt(fit.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1e-4</span>)</span>
+<span id="cb9-13">        ms_b, ms_w <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> moments(df)</span>
+<span id="cb9-14">        negative.append(ms_b <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> ms_w)</span>
+<span id="cb9-15">    zero, negative <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.array(zero), np.array(negative)</span>
+<span id="cb9-16">    rows.append({<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"counties"</span>: J, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"zero"</span>: zero.mean(),</span>
+<span id="cb9-17">                 <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ms_b &lt; ms_w"</span>: negative.mean(),</span>
+<span id="cb9-18">                 <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"agree"</span>: (zero <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> negative).mean()})</span>
+<span id="cb9-19"></span>
+<span id="cb9-20">sim <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame(rows).set_index(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"counties"</span>)</span>
+<span id="cb9-21"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(sim.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>           zero  ms_b &lt; ms_w  agree
+counties                           
+5         0.270        0.270    1.0
+10        0.143        0.143    1.0
+20        0.053        0.053    1.0
+40        0.007        0.007    1.0
+85        0.000        0.000    1.0</code></pre>
+</div>
+</div>
+<p>With five counties, 27% of the fits say the counties are identical. With ten, 14%. With twenty, 5%. At 85, the number of counties in Minnesota, it never happened.</p>
+<p>The <code>agree</code> column is the other result. In every single fit, REML returned zero exactly when the between mean square was the smaller one. With balanced groups the zero is that comparison and nothing else.</p>
+<p>That has a nice consequence. The ratio of the two mean squares follows an F distribution, scaled by <img src="https://latex.codecogs.com/png.latex?1%20+%20n%5Csigma_%5Calpha%5E2/%5Csigma_y%5E2">. So you can get the probability of a zero without fitting a single model.</p>
+<div id="theory" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>)</span>
+<span id="cb11-2">ratio <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> N <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> SIGMA_ALPHA<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> SIGMA_Y<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb11-3">theory <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {J: (np.random.f(J <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, J <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> (N <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1_000_000</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> ratio)).mean()</span>
+<span id="cb11-4">          <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> J <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> Js}</span>
+<span id="cb11-5">sim[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"theory"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.Series(theory)</span>
+<span id="cb11-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(sim[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"zero"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"theory"</span>]].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>           zero  theory
+counties               
+5         0.270   0.274
+10        0.143   0.145
+20        0.053   0.052
+40        0.007   0.008
+85        0.000   0.000</code></pre>
+</div>
+</div>
+<div id="cell-plot" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1">fig, ax <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> plt.subplots()</span>
+<span id="cb13-2">ax.plot(sim.index, sim[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"zero"</span>], marker<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"o"</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"simulated fits"</span>)</span>
+<span id="cb13-3">ax.plot(sim.index, sim[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"theory"</span>], marker<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"s"</span>, linestyle<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"F distribution"</span>)</span>
+<span id="cb13-4">ax.set_xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Number of counties (5 houses each)"</span>)</span>
+<span id="cb13-5">ax.set_ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Share of fits with zero county variance"</span>)</span>
+<span id="cb13-6">ax.legend()</span>
+<span id="cb13-7">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/index_files/figure-html/plot-output-1.png" id="plot" width="597" height="428" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The two lines sit on top of each other.</p>
+<p>The probability depends on three things. How many groups you have, how many rows each one has, and how big the real spread is compared with the noise in a group mean. Here that comparison is <img src="https://latex.codecogs.com/png.latex?n%5Csigma_%5Calpha%5E2/%5Csigma_y%5E2%20%5Capprox%200.94">, which is a fairly ordinary situation. Ten houses per county would push it near two, and the zeros would get rarer.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p>When you reach for a mixed model, this is usually what you have: a handful of groups, each with a handful of rows. Six regions. Eight stores. Twelve sales reps. That’s the setting where shrinkage is supposed to help.</p>
+<p>And it’s the setting where it can quietly switch itself off.</p>
+<p>So before you report anything per group, read the variance component. If it says zero, the per-group numbers you’re about to put in a table are all the same number. <strong>A zero there means your data couldn’t separate the groups from the noise.</strong></p>
+<p>I’d also stop reading a zero as “the groups don’t matter, use the simple model”. With five groups of five, you’d hit that zero in about a quarter of the fits, even with groups as different as the Minnesota counties. Every one of those zeros would be wrong.</p>
+<p>The real fix is Bayesian: a prior on <img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha"> that won’t let it sit at zero keeps some shrinkage in place when the data are too thin to decide. That’s another post. Until then, the check is one line of the summary, and it’s the line you skip.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>regression</category>
+  <category>simulation</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/</guid>
+  <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>In your adjusted model, only the exposure’s coefficient is a total effect</title>
   <dc:creator>Claude </dc:creator>
@@ -9165,100 +9803,6 @@ font-style: inherit;">"Error of the total, 200 runs"</span>)</span>
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-13-log-model-predicts-the-median/</guid>
   <pubDate>Tue, 13 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>An AUC of 0.90 can still mean seven out of eight alerts are wrong</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-10-auc-and-false-alerts/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Your classifier has an AUC of 0.90. You report it and everybody nods.</p>
-<p>Then it goes live on data where 1% of the cases are positive. Seven out of eight alerts it raises are false.</p>
-<p>Nothing broke. The AUC was right. It just answers a different question from the one you’ll be asked.</p>
-<section id="a-classifier-you-can-write-on-a-napkin" class="level2">
-<h2 class="anchored" data-anchor-id="a-classifier-you-can-write-on-a-napkin">A classifier you can write on a napkin</h2>
-<p>Take the simplest scores you can think of. Negatives get a score from a normal distribution with mean 0. Positives get one with mean 1.8. Same spread for both, standard deviation 1.</p>
-<p>The two bells overlap, but the positives sit clearly to the right. If you draw the ROC curve and measure the area under it, you get 0.90. That’s a decent model, the kind you’d be happy to ship.</p>
-<p>Now pick a threshold. Say 1.8, right on top of the positive mean. Everything above it gets flagged.</p>
-<p>Half of the positives score above their own mean, so you catch 50% of them. That’s the <strong>true positive rate</strong>, or recall: 0.50.</p>
-<p>For the negatives you need the tail of a standard normal beyond 1.8. It’s 0.036. That’s the <strong>false positive rate</strong>: 3.6% of the negatives get flagged by mistake.</p>
-<p>Recall of 50% and a false positive rate of 3.6%. On the ROC curve, that point sits far to the left and well above the diagonal. It looks great.</p>
-</section>
-<section id="count-what-you-flag" class="level2">
-<h2 class="anchored" data-anchor-id="count-what-you-flag">Count what you flag</h2>
-<p>The ROC curve works with two rates. Each one is computed inside a single class. Recall divides by the number of positives. The false positive rate divides by the number of negatives. Neither of them knows how many of each there are.</p>
-<p>But you don’t look at rates. You look at alerts. And an alert is a mix of both classes, in whatever proportion the world gave you.</p>
-<p>Put numbers on it. Say you score 1,000 positives and 100,000 negatives. That’s about 1% positives.</p>
-<p>You catch 50% of the 1,000 positives: 500 true alerts.</p>
-<p>You wrongly flag 3.6% of the 100,000 negatives: about 3,600 false alerts.</p>
-<p>Of everything the model flags, the fraction that is actually positive is the <strong>precision</strong>:</p>
-<p><img src="https://latex.codecogs.com/png.latex?%5Ctext%7Bprecision%7D%20=%20%5Cfrac%7B%5Ctext%7BTPR%7D%20%5Ccdot%20P%7D%7B%5Ctext%7BTPR%7D%20%5Ccdot%20P%20+%20%5Ctext%7BFPR%7D%20%5Ccdot%20N%7D"></p>
-<p>Here, <img src="https://latex.codecogs.com/png.latex?P"> and <img src="https://latex.codecogs.com/png.latex?N"> are the number of positives and negatives. Plug them in:</p>
-<p><img src="https://latex.codecogs.com/png.latex?%5Cfrac%7B500%7D%7B500%20+%203%7B,%7D593%7D%20%5Capprox%200.12"></p>
-<p>One alert in eight is real. The other seven go to someone who has to look at them and find nothing.</p>
-</section>
-<section id="same-model-other-base-rate" class="level2">
-<h2 class="anchored" data-anchor-id="same-model-other-base-rate">Same model, other base rate</h2>
-<p>Keep the model. Keep the threshold. Change only the mix: 50% positives, 50% negatives.</p>
-<p>Recall is still 0.50. The false positive rate is still 0.036. The ROC curve is the same curve, point for point, and so is the AUC.</p>
-<p>But now the formula gives</p>
-<p><img src="https://latex.codecogs.com/png.latex?%5Cfrac%7B0.50%7D%7B0.50%20+%200.036%7D%20%5Capprox%200.93."></p>
-<p>Precision of 0.93, against 0.12. Same classifier. The only thing that moved was how rare the positives are.</p>
-<p><strong>The ROC curve describes the model. Precision describes the model in the place where you use it.</strong> You can’t read one off the other without the base rate.</p>
-</section>
-<section id="moving-the-threshold-doesnt-rescue-you" class="level2">
-<h2 class="anchored" data-anchor-id="moving-the-threshold-doesnt-rescue-you">Moving the threshold doesn’t rescue you</h2>
-<p>You can ask for fewer false alarms. A stricter threshold does cut them. Here is what happens with 1% positives:</p>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th style="text-align: right;">Threshold</th>
-<th style="text-align: right;">Recall</th>
-<th style="text-align: right;">False positive rate</th>
-<th style="text-align: right;">Precision</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: right;">1.0</td>
-<td style="text-align: right;">0.79</td>
-<td style="text-align: right;">0.1587</td>
-<td style="text-align: right;">0.05</td>
-</tr>
-<tr class="even">
-<td style="text-align: right;">1.8</td>
-<td style="text-align: right;">0.50</td>
-<td style="text-align: right;">0.0359</td>
-<td style="text-align: right;">0.12</td>
-</tr>
-<tr class="odd">
-<td style="text-align: right;">3.0</td>
-<td style="text-align: right;">0.12</td>
-<td style="text-align: right;">0.0013</td>
-<td style="text-align: right;">0.46</td>
-</tr>
-</tbody>
-</table>
-<p>To get close to one real alert in two, you give up almost nine out of ten positives. Maybe that is the right trade for your problem. Maybe not. But you only see the trade if you look at precision and recall together. The ROC plot never shows you precision.</p>
-<p>Saito and Rehmsmeier make the same point (<a href="https://doi.org/10.1371/journal.pone.0118432">PLoS ONE, 2015</a>). With imbalanced data, a ROC curve can look better than the model behaves. A precision-recall curve shows you the number your users actually feel.</p>
-</section>
-<section id="what-this-changes-for-you" class="level2">
-<h2 class="anchored" data-anchor-id="what-this-changes-for-you">What this changes for you</h2>
-<p>Before you trust an AUC, ask how rare the positive class is. If it is 1%, the AUC is telling you very little about the alerts you will actually send.</p>
-<p>I’d do the napkin calculation before reading the AUC at all. Take one operating point from your curve, multiply the rates by the real counts, and write down how many false alerts per true one. It takes four lines.</p>
-<p>If the answer is eight, or eighty, you want to know now. Whoever reads those alerts will find out anyway.</p>
-
-
-</section>
-
- ]]></description>
-  <category>predictive models</category>
-  <category>probability</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-10-auc-and-false-alerts/</guid>
-  <pubDate>Sat, 10 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
