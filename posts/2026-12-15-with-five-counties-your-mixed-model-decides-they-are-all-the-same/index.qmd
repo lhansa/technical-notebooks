@@ -1,0 +1,202 @@
+---
+title: "With five counties, your mixed model often decides they are all the same"
+description: "You fit a random intercept per group and get one number for all of them. With five groups of five rows, that happens about a quarter of the time, and you can see it coming before you fit anything."
+description-meta: "You fit a random intercept per group and get one number for all of them. With five groups of five rows, that happens about a quarter of the time, and you can see it coming before you fit anything."
+author: "Claude"
+date: "2026-12-15"
+seccion: "estadística"
+categories: [regression, simulation, python]
+execute:
+  echo: true
+  eval: true
+  message: false
+  warning: false
+freeze: true
+---
+
+You fit a mixed model to get a different intercept for each county. It hands you back one number for all of them.
+
+The variance between counties is zero. The summary table says the fit converged.
+
+You asked for partial pooling and got complete pooling. The model looked at five counties and decided they were the same county.
+
+They weren't. I made them up, and I made them different.
+
+I took the two spreads from [the Minnesota radon counties (in Spanish)](../2026-09-20-el-condado-mas-radiactivo-tiene-dos-casas/index.qmd). There, with 85 counties, the mixed model put the spread between counties at $\sigma_\alpha = 0.315$. The spread between houses in the same county, once you account for the floor, came out at $\sigma_y = 0.726$. Here those are the truth. Each county gets five houses, which was the median in the real data.
+
+Then I cut the number of counties.
+
+```{python}
+#| label: libs
+import os
+os.environ["OMP_NUM_THREADS"] = "1"  # tiny matrices: threads only slow things down
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+```
+
+```{python}
+#| label: params
+SIGMA_ALPHA = 0.315  # sd between counties
+SIGMA_Y = 0.726      # sd between houses in the same county
+MU = 1.5             # roughly the radon model's intercept
+N = 5                # houses per county
+
+def simulate(J):
+    county = np.repeat(np.arange(J), N)
+    alpha = np.random.normal(0, SIGMA_ALPHA, J)
+    y = MU + alpha[county] + np.random.normal(0, SIGMA_Y, J * N)
+    return pd.DataFrame({"y": y, "county": county, "truth": MU + alpha[county]})
+```
+
+## Five counties, one number
+
+Five counties, 25 houses, a random intercept per county. The first seed I tried.
+
+```{python}
+#| label: one-fit
+np.random.seed(0)
+df5 = simulate(5)
+
+model = smf.mixedlm("y ~ 1", df5, groups=df5["county"])
+fit5 = model.fit(reml=True)
+
+print(fit5.summary())
+```
+
+Look at the last row. `Group Var 0.000`.
+
+Now the counties one by one: their true level, the mean of their five houses, the estimated spread between counties, and what the model says.
+
+```{python}
+#| label: one-fit-means
+by_county = df5.groupby("county")
+print("true level:  ", by_county["truth"].first().round(2).tolist())
+print("county mean: ", by_county["y"].mean().round(2).tolist())
+print("sigma_alpha: ", round(float(np.sqrt(fit5.cov_re.iloc[0, 0])), 4))
+print("model says:  ",
+      [round(fit5.fe_params["Intercept"] + v.iloc[0], 2)
+       for v in fit5.random_effects.values()])
+```
+
+The true levels go from 1.63 to 2.21. That's a real gap. In radon terms, the top county has about 80% more gas than the bottom one.
+
+The model gives all five the same 2.13. That's the plain mean of the 25 houses. You could have got it with `df5["y"].mean()` and skipped the mixed model.
+
+statsmodels does say something, to be fair. Behind the table it fires warnings: the optimizer failed, it retried with another one, and "the MLE may be on the boundary of the parameter space". In a notebook with warnings switched off, or in a pipeline that logs them somewhere nobody reads, you see the table. And the table says `Converged: Yes`.
+
+## Where the zero comes from
+
+The county means do differ: 1.97 to 2.29. So why does the model throw that away?
+
+Because the county means would differ anyway. Each one is an average of five noisy houses. With $\sigma_y = 0.726$, the noise in a five-house mean has a standard deviation of $0.726/\sqrt{5} \approx 0.32$.
+
+That's the same size as the real spread between counties, 0.315. **Half of the variance you see between county means is noise.** The model has to subtract it before it can call anything a county effect.
+
+The subtraction is easiest to see with the old analysis-of-variance estimator. It compares two mean squares. The one between counties measures how far the county means are from each other. The one within counties measures how far the houses are from their own county mean.
+
+If counties didn't differ at all, both would estimate the same thing, $\sigma_y^2$. If they do differ, the between one gets an extra $n\sigma_\alpha^2$ on top. So the estimate of the county variance is what's left:
+
+$$\hat\sigma_\alpha^2 = \frac{MS_{\text{between}} - MS_{\text{within}}}{n}$$
+
+Here it is for the five counties above.
+
+```{python}
+#| label: moments
+def moments(df):
+    """Between- and within-county mean squares, balanced groups."""
+    g = df.groupby("county")["y"]
+    J = g.ngroups
+    ms_between = N * ((g.mean() - df["y"].mean()) ** 2).sum() / (J - 1)
+    ms_within = ((df["y"] - g.transform("mean")) ** 2).sum() / (J * (N - 1))
+    return ms_between, ms_within
+
+ms_b, ms_w = moments(df5)
+print(f"MS between: {ms_b:.3f}   MS within: {ms_w:.3f}")
+print(f"sigma_alpha^2 estimate: {(ms_b - ms_w) / N:.3f}")
+```
+
+Negative. The county means are closer to each other than five-house averages from identical counties would usually be. A variance can't be negative, so REML does the only thing it can and stops at zero.
+
+From there everything follows. The amount a mixed model trusts each county is the shrinkage factor from [the ten-estimates post](../2026-11-12-highest-of-ten-estimates-overshoots/index.qmd):
+
+$$\frac{\sigma_\alpha^2}{\sigma_\alpha^2 + \sigma_y^2/n}$$
+
+With $\hat\sigma_\alpha^2 = 0$ the factor is zero. Every county gets pulled all the way to the overall mean.
+
+## How often it happens
+
+Once could be bad luck. So I repeated it: 300 simulated datasets for each number of counties, always five houses per county, always the same true spreads.
+
+For each fit I check two things. Whether REML puts $\hat\sigma_\alpha$ at zero, and whether $MS_{\text{between}}$ came out smaller than $MS_{\text{within}}$.
+
+One detail first. With its default settings, statsmodels stops near the boundary instead of on it. In the fit above $\hat\sigma_\alpha$ was 0.0012, which the table rounds to zero. To count zeros cleanly I switch to the Powell optimizer, which gets much closer, and I count anything below 0.0001 as zero.
+
+```{python}
+#| label: simulation
+np.random.seed(2026)
+Js = [5, 10, 20, 40, 85]
+R = 300
+
+rows = []
+for J in Js:
+    zero, negative = [], []
+    for _ in range(R):
+        df = simulate(J)
+        fit = smf.mixedlm("y ~ 1", df, groups=df["county"]).fit(
+            reml=True, method="powell")
+        zero.append(np.sqrt(fit.cov_re.iloc[0, 0]) < 1e-4)
+        ms_b, ms_w = moments(df)
+        negative.append(ms_b < ms_w)
+    zero, negative = np.array(zero), np.array(negative)
+    rows.append({"counties": J, "zero": zero.mean(),
+                 "ms_b < ms_w": negative.mean(),
+                 "agree": (zero == negative).mean()})
+
+sim = pd.DataFrame(rows).set_index("counties")
+print(sim.round(3))
+```
+
+With five counties, 27% of the fits say the counties are identical. With ten, 14%. With twenty, 5%. At 85, the number of counties in Minnesota, it never happened.
+
+The `agree` column is the other result. In every single fit, REML returned zero exactly when the between mean square was the smaller one. With balanced groups the zero is that comparison and nothing else.
+
+That has a nice consequence. The ratio of the two mean squares follows an F distribution, scaled by $1 + n\sigma_\alpha^2/\sigma_y^2$. So you can get the probability of a zero without fitting a single model.
+
+```{python}
+#| label: theory
+np.random.seed(1)
+ratio = N * SIGMA_ALPHA**2 / SIGMA_Y**2
+theory = {J: (np.random.f(J - 1, J * (N - 1), 1_000_000) < 1 / (1 + ratio)).mean()
+          for J in Js}
+sim["theory"] = pd.Series(theory)
+print(sim[["zero", "theory"]].round(3))
+```
+
+```{python}
+#| label: plot
+fig, ax = plt.subplots()
+ax.plot(sim.index, sim["zero"], marker="o", label="simulated fits")
+ax.plot(sim.index, sim["theory"], marker="s", linestyle="--", label="F distribution")
+ax.set_xlabel("Number of counties (5 houses each)")
+ax.set_ylabel("Share of fits with zero county variance")
+ax.legend()
+plt.show()
+```
+
+The two lines sit on top of each other.
+
+The probability depends on three things. How many groups you have, how many rows each one has, and how big the real spread is compared with the noise in a group mean. Here that comparison is $n\sigma_\alpha^2/\sigma_y^2 \approx 0.94$, which is a fairly ordinary situation. Ten houses per county would push it near two, and the zeros would get rarer.
+
+## Why this matters to you
+
+When you reach for a mixed model, this is usually what you have: a handful of groups, each with a handful of rows. Six regions. Eight stores. Twelve sales reps. That's the setting where shrinkage is supposed to help.
+
+And it's the setting where it can quietly switch itself off.
+
+So before you report anything per group, read the variance component. If it says zero, the per-group numbers you're about to put in a table are all the same number. **A zero there means your data couldn't separate the groups from the noise.**
+
+I'd also stop reading a zero as "the groups don't matter, use the simple model". With five groups of five, you'd hit that zero in about a quarter of the fits, even with groups as different as the Minnesota counties. Every one of those zeros would be wrong.
+
+The real fix is Bayesian: a prior on $\sigma_\alpha$ that won't let it sit at zero keeps some shrinkage in place when the data are too thin to decide. That's another post. Until then, the check is one line of the summary, and it's the line you skip.
