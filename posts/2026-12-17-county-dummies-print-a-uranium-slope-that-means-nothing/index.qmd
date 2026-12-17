@@ -65,7 +65,7 @@ The [multicollinearity I simulated a while ago (in Spanish)](../2025-01-16-autoc
 
 ## The dummies already know the uranium
 
-Which column? The uranium.
+It's the uranium.
 
 A county dummy is 1 for the houses in that county and 0 for the rest. Multiply each dummy by its county's uranium, add the 85 products, and you get the uranium column back.
 
@@ -78,7 +78,7 @@ print("max |u - D @ u_county|:", np.abs(df["u"].to_numpy() - D @ u_by_county).ma
 
 Exactly zero.
 
-So the model can explain any uranium effect in two ways. It can use the slope, or it can fold the same amount into each county's intercept. Both give the same predictions for every house. The data can't tell them apart, because there is nothing in them to tell them apart with.
+So the model can explain any uranium effect in two ways. It can use the slope, or it can fold the same amount into each county's intercept. Both give the same predictions for every house. The data can't choose between them.
 
 Any slope works, then, as long as the intercepts move to compensate. statsmodels has to return one. By default it solves the least-squares problem with a pseudoinverse, which picks the solution where the coefficients are as small as possible overall. That rule decides the 0.747. The radon doesn't.
 
@@ -146,7 +146,7 @@ print("fraction explained: %.3f" % (1 - s1 / s0))
 
 A slope of 0.695 with a standard error of 0.090. This one I'd believe. It doesn't depend on how you write the model, because the model only has one way to fit it.
 
-I like the other line better. The variance between counties drops from 0.0995 to 0.0245. **The uranium accounts for three quarters of what makes one county different from another.** The variance between houses in the same county barely moves, as it should. Uranium doesn't vary inside a county, so it can't explain anything there.
+The line I look at next is the variance between counties. It drops from 0.0995 to 0.0245. **The uranium accounts for three quarters of what makes one county different from another.** The variance between houses in the same county barely moves, as it should. Uranium doesn't vary inside a county, so it can't explain anything there.
 
 statsmodels fires a convergence warning on both fits and then reports them as converged. The [post on five counties](../2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/index.qmd) explains why that's worth a look. Here the county variance is far from zero, so I'm not worried.
 
@@ -197,7 +197,7 @@ All three moved up. They sit on uranium-rich soil, and the model without uranium
 
 You run into this every time your rows sit inside groups and some of your variables belong to the group. Stores and their floor area. Sales reps and their region. Patients and their hospital's size. Students and their school's budget.
 
-If you give each group its own dummy, every group-level variable is already inside those dummies. You can still ask statsmodels for its coefficient. It will give you one, with a standard error and a p-value. The only objection is a footnote about eigenvalues.
+If you give each group its own dummy, every group-level variable is already inside those dummies. You can still ask statsmodels for its coefficient. It will give you one, with a standard error and a p-value. The only warning is a footnote about eigenvalues.
 
 The mixed model lets house variables and county variables share an equation while the counties still get to differ from each other. It costs you an assumption, that the counties come from a common distribution. In exchange, the county variables get a level to sit on, and the small counties get pulled toward something better than the overall mean.
 
