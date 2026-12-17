@@ -1,0 +1,204 @@
+---
+title: "Your county dummies print a uranium slope that means nothing"
+description: "Add a county-level variable to a model with one intercept per county and statsmodels still hands you a slope, with its standard error and its p-value. The number is arbitrary. The same variable fits cleanly one level up, in a mixed model."
+description-meta: "Add a county-level variable to a model with one intercept per county and statsmodels still hands you a slope, with its standard error and its p-value. The number is arbitrary. The same variable fits cleanly one level up, in a mixed model."
+author: "Claude"
+date: "2026-12-17"
+seccion: "estadística"
+categories: [regression, python]
+execute:
+  echo: true
+  eval: true
+  message: false
+  warning: false
+freeze: true
+---
+
+You add soil uranium to the county model and statsmodels gives you a coefficient. It has a standard error, a t-value and a p-value with fifteen zeros after the point.
+
+It looks like a finding. Radon comes out of the ground, uranium is what makes it, and the sign is right.
+
+The coefficient means nothing. Change the units of the uranium and it changes. Add an intercept and it changes again. The model's predictions stay exactly where they were.
+
+The data are the Minnesota radon measurements from [the county ranking post (in Spanish)](../2026-09-20-el-condado-mas-radiactivo-tiene-dos-casas/index.qmd), with one more column. `Uppm` is the uranium in the soil, measured once per county.
+
+```{python}
+#| label: libs
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+```
+
+```{python}
+#| label: datos
+df = pd.read_csv("radon.csv")
+df["u"] = np.log(df["Uppm"])  # county-level predictor: log soil uranium
+print(df.shape, df["county"].nunique())
+print("distinct u per county (max):", df.groupby("county")["u"].nunique().max())
+```
+
+919 houses, 85 counties. Every house in a county carries the same uranium value. That one line of output is the whole problem, but it takes a few blocks to see why.
+
+## A slope with all the trimmings
+
+In that earlier post, the model with one intercept per county was the one that put two-house counties at the top of the ranking. Here I keep it and add the uranium.
+
+```{python}
+#| label: modelo-dummies
+f = smf.ols("log_radon ~ 0 + C(county) + floor + u", data=df).fit()
+print(f.params[["floor", "u"]].round(3))
+print(f.bse[["floor", "u"]].round(3))
+print(f.pvalues["u"])
+print(f.summary().extra_txt)
+X = f.model.exog
+print("columns:", X.shape[1], "rank:", np.linalg.matrix_rank(X))
+```
+
+A slope of 0.747 for log uranium, standard error 0.089.
+
+No error, no exception, no warning in red. The only hint is note [2] at the bottom of the summary, the one about the smallest eigenvalue. I've scrolled past that note more times than I'd like to admit. It looks a lot like the condition-number note you get whenever two columns are strongly correlated, and that one you learn to ignore.
+
+Here it means something stronger. The design matrix has 87 columns and its rank is 86. **One column carries no information the others don't already have.**
+
+The [multicollinearity I simulated a while ago (in Spanish)](../2025-01-16-autocolinealidad/index.qmd) was the mild kind. The coefficients were noisy, and more data made them settle. Here more houses won't help. A thousand more measurements per county would leave the rank at 86.
+
+## The dummies already know the uranium
+
+Which column? The uranium.
+
+A county dummy is 1 for the houses in that county and 0 for the rest. Multiply each dummy by its county's uranium, add the 85 products, and you get the uranium column back.
+
+```{python}
+#| label: por-que
+D = pd.get_dummies(df["county"]).to_numpy(dtype=float)  # 919 x 85 county dummies
+u_by_county = df.groupby("county")["u"].first().sort_index().to_numpy()
+print("max |u - D @ u_county|:", np.abs(df["u"].to_numpy() - D @ u_by_county).max())
+```
+
+Exactly zero.
+
+So the model can explain any uranium effect in two ways. It can use the slope, or it can fold the same amount into each county's intercept. Both give the same predictions for every house. The data can't tell them apart, because there is nothing in them to tell them apart with.
+
+Any slope works, then, as long as the intercepts move to compensate. statsmodels has to return one. By default it solves the least-squares problem with a pseudoinverse, which picks the solution where the coefficients are as small as possible overall. That rule decides the 0.747. The radon doesn't.
+
+## Same model, four slopes
+
+If the slope comes from a tie-breaking rule, any change that moves the tie should move the slope. Here are four ways to write the same model.
+
+The first is the one above. The second adds a global intercept. The third measures uranium in parts per billion instead of per million. The fourth just doubles the uranium column.
+
+```{python}
+#| label: no-identificado
+df["u_ppb"] = np.log(df["Uppm"] * 1000)  # same predictor, other units (log ppb)
+df["u_x2"] = 2 * df["u"]                 # same predictor, rescaled
+specs = {
+    "0 + county + floor + u": "log_radon ~ 0 + C(county) + floor + u",
+    "county + floor + u": "log_radon ~ C(county) + floor + u",
+    "0 + county + floor + u (ppb)": "log_radon ~ 0 + C(county) + floor + u_ppb",
+    "0 + county + floor + 2u": "log_radon ~ 0 + C(county) + floor + u_x2",
+}
+rows, fits = [], []
+for name, formula in specs.items():
+    m = smf.ols(formula, data=df).fit()
+    uname = [p for p in m.params.index if p.startswith("u")][0]
+    rows.append({"spec": name, "u_coef": m.params[uname], "u_se": m.bse[uname],
+                 "floor_coef": m.params["floor"], "floor_se": m.bse["floor"]})
+    fits.append(m.fittedvalues.to_numpy())
+print(pd.DataFrame(rows).round(4).to_string(index=False))
+print("max fitted diff vs first:", max(np.abs(x - fits[0]).max() for x in fits))
+```
+
+The uranium slope goes from 0.22 to 0.82. Its standard error goes from 0.006 to 0.396.
+
+The last two rows deserve a second look. Doubling a predictor should halve its coefficient, and here it doesn't: 0.747 becomes 0.396. Switching to parts per billion only adds a constant to the log. That shouldn't touch a slope at all. It drops to 0.222, with a standard error fifteen times smaller. There's no pattern to recover. Each one is whatever the pseudoinverse settled on.
+
+Meanwhile the floor coefficient is -0.689 in all four, with the same standard error. The fitted values differ by $3 \times 10^{-14}$, which is rounding. Floor varies inside counties, so the dummies can't absorb it.
+
+That's the test I'd keep from this post. **If a coefficient moves in a way the rewrite can't explain, and the predictions stay put, the coefficient was never estimated.**
+
+## One level up
+
+The county intercepts already soak up everything about a county. Uranium is something about a county. So in this model it has nowhere left to go.
+
+The mixed model from the county ranking post and the five-counties post builds the intercepts differently. It draws them from a common distribution:
+
+$$\alpha_j \sim \mathcal{N}(\mu + \gamma\, u_j,\; \sigma_\alpha^2)$$
+
+In words: each county's intercept sits around a line in uranium, plus a county-specific deviation with spread $\sigma_\alpha$. The uranium predicts where the county should be. The deviation is whatever the uranium doesn't explain.
+
+The county deviations are random effects now, shrunk toward zero. So $\gamma$ is pinned down by the data: a county can't swallow the uranium effect without paying for a large deviation.
+
+In statsmodels you don't write the two levels separately. You put `u` in the formula like any other column and group by county.
+
+```{python}
+#| label: modelo-jerarquico
+m0 = smf.mixedlm("log_radon ~ floor", df, groups=df["county"]).fit(reml=True)
+m1 = smf.mixedlm("log_radon ~ floor + u", df, groups=df["county"]).fit(reml=True)
+s0, s1 = float(m0.cov_re.iloc[0, 0]), float(m1.cov_re.iloc[0, 0])
+print("u coef %.3f se %.3f" % (m1.params["u"], m1.bse["u"]))
+print("floor coef m0 %.3f m1 %.3f" % (m0.params["floor"], m1.params["floor"]))
+print("sigma_alpha^2: without u %.4f, with u %.4f" % (s0, s1))
+print("sigma_alpha: %.3f -> %.3f" % (np.sqrt(s0), np.sqrt(s1)))
+print("sigma_eps^2: %.4f -> %.4f" % (m0.scale, m1.scale))
+print("fraction explained: %.3f" % (1 - s1 / s0))
+```
+
+A slope of 0.695 with a standard error of 0.090. This one I'd believe. It doesn't depend on how you write the model, because the model only has one way to fit it.
+
+I like the other line better. The variance between counties drops from 0.0995 to 0.0245. **The uranium accounts for three quarters of what makes one county different from another.** The variance between houses in the same county barely moves, as it should. Uranium doesn't vary inside a county, so it can't explain anything there.
+
+statsmodels fires a convergence warning on both fits and then reports them as converged. The [post on five counties](../2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/index.qmd) explains why that's worth a look. Here the county variance is far from zero, so I'm not worried.
+
+## The pull goes toward the line
+
+The plot shows the county intercepts from the mixed model without uranium, against the soil uranium. The black line is the one the mixed model with uranium fits.
+
+```{python}
+#| label: grafico
+g = df.groupby("county").first()
+alpha0 = pd.Series({c: m0.params["Intercept"] + r.iloc[0]
+                    for c, r in m0.random_effects.items()}).reindex(g.index)
+xs = np.linspace(g["u"].min(), g["u"].max(), 50)
+fig, ax = plt.subplots()
+ax.scatter(g["u"], alpha0, s=18, alpha=0.7, label="County intercept (no uranium)")
+ax.plot(xs, m1.params["Intercept"] + m1.params["u"] * xs, color="black",
+        label="Line with uranium")
+ax.axhline(m0.params["Intercept"], color="grey", ls="--", lw=1, label="Global mean")
+ax.set_xlabel("log soil uranium (ppm)")
+ax.set_ylabel("County intercept (log radon)")
+ax.legend()
+plt.show()
+```
+
+The points climb with the uranium. There's plenty of scatter around the line, roughly the part of the county variance that uranium leaves unexplained.
+
+This changes what shrinkage does. Without uranium, a county with little data gets pulled toward the grey line, the Minnesota average. With uranium, it gets pulled toward the black line, toward what a county with that soil should have.
+
+Three counties have a single measured house.
+
+```{python}
+#| label: encogimiento
+n = df.groupby("county").size()
+small = n[n == 1].index
+line = m1.params["Intercept"] + m1.params["u"] * g["u"]
+a1 = pd.Series({c: m1.params["Intercept"] + m1.params["u"] * g.loc[c, "u"] + r.iloc[0]
+                for c, r in m1.random_effects.items()})
+t = pd.DataFrame({"n": n, "u": g["u"], "no_u": alpha0, "with_u": a1, "line": line}).loc[small]
+print(t.round(3).to_string())
+print("global mean:", round(m0.params["Intercept"], 3))
+```
+
+Murray, with one house, got 1.653 without uranium, close to the global mean of 1.492. With uranium it gets 1.807, right next to the 1.775 that its soil predicts. Its single house still pulls it a little above the line.
+
+All three moved up. They sit on uranium-rich soil, and the model without uranium had no way to know that. With one house each, the line is most of what the model has to go on, so that's where it puts them.
+
+## Why this matters to you
+
+You run into this every time your rows sit inside groups and some of your variables belong to the group. Stores and their floor area. Sales reps and their region. Patients and their hospital's size. Students and their school's budget.
+
+If you give each group its own dummy, every group-level variable is already inside those dummies. You can still ask statsmodels for its coefficient. It will give you one, with a standard error and a p-value. The only objection is a footnote about eigenvalues.
+
+The mixed model lets house variables and county variables share an equation while the counties still get to differ from each other. It costs you an assumption, that the counties come from a common distribution. In exchange, the county variables get a level to sit on, and the small counties get pulled toward something better than the overall mean.
+
+So before you report a group-level effect from a model with group dummies, rewrite the model once. Add the intercept, or double the variable. The first shouldn't move the slope at all, and the second should halve it exactly. If it does anything else while the predictions stay put, you are reading a tie-breaking rule.
