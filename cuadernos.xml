@@ -10,7 +10,733 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.9</generator>
-<lastBuildDate>Tue, 15 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 17 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>Your county dummies print a uranium slope that means nothing</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-17-county-dummies-print-a-uranium-slope-that-means-nothing/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You add soil uranium to the county model and statsmodels gives you a coefficient. It has a standard error, a t-value and a p-value with fifteen zeros after the point.</p>
+<p>It looks like a finding. Radon comes out of the ground, uranium is what makes it, and the sign is right.</p>
+<p>The coefficient means nothing. Change the units of the uranium and it changes. Add an intercept and it changes again. The model’s predictions stay exactly where they were.</p>
+<p>The data are the Minnesota radon measurements from <a href="../../posts/2026-09-20-el-condado-mas-radiactivo-tiene-dos-casas/index.html">the county ranking post (in Spanish)</a>, with one more column. <code>Uppm</code> is the uranium in the soil, measured once per county.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-2"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> pandas <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> pd</span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> statsmodels.formula.api <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> smf</span></code></pre></div></div>
+</div>
+<div id="datos" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">df <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.read_csv(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"radon.csv"</span>)</span>
+<span id="cb2-2">df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.log(df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Uppm"</span>])  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># county-level predictor: log soil uranium</span></span>
+<span id="cb2-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(df.shape, df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>].nunique())</span>
+<span id="cb2-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"distinct u per county (max):"</span>, df.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>)[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>].nunique().<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>())</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>(919, 5) 85
+distinct u per county (max): 1</code></pre>
+</div>
+</div>
+<p>919 houses, 85 counties. Every house in a county carries the same uranium value. That one line of output is the whole problem, but it takes a few blocks to see why.</p>
+<section id="a-slope-with-all-the-trimmings" class="level2">
+<h2 class="anchored" data-anchor-id="a-slope-with-all-the-trimmings">A slope with all the trimmings</h2>
+<p>In that earlier post, the model with one intercept per county was the one that put two-house counties at the top of the ranking. Here I keep it and add the uranium.</p>
+<div id="modelo-dummies" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">f <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.ols(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ 0 + C(county) + floor + u"</span>, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df).fit()</span>
+<span id="cb4-2"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(f.params[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>]].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>))</span>
+<span id="cb4-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(f.bse[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>]].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>))</span>
+<span id="cb4-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(f.pvalues[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>])</span>
+<span id="cb4-5"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(f.summary().extra_txt)</span>
+<span id="cb4-6">X <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> f.model.exog</span>
+<span id="cb4-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"columns:"</span>, X.shape[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>], <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"rank:"</span>, np.linalg.matrix_rank(X))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>floor   -0.689
+u        0.747
+dtype: float64
+floor    0.071
+u        0.089
+dtype: float64
+2.519222756773781e-16
+Notes:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.
+[2] The smallest eigenvalue is 6.64e-31. This might indicate that there are
+strong multicollinearity problems or that the design matrix is singular.
+columns: 87 rank: 86</code></pre>
+</div>
+</div>
+<p>A slope of 0.747 for log uranium, standard error 0.089.</p>
+<p>No error, no exception, no warning in red. The only hint is note [2] at the bottom of the summary, the one about the smallest eigenvalue. I’ve scrolled past that note more times than I’d like to admit. It looks a lot like the condition-number note you get whenever two columns are strongly correlated, and that one you learn to ignore.</p>
+<p>Here it means something stronger. The design matrix has 87 columns and its rank is 86. <strong>One column carries no information the others don’t already have.</strong></p>
+<p>The <a href="../../posts/2025-01-16-autocolinealidad/index.html">multicollinearity I simulated a while ago (in Spanish)</a> was the mild kind. The coefficients were noisy, and more data made them settle. Here more houses won’t help. A thousand more measurements per county would leave the rank at 86.</p>
+</section>
+<section id="the-dummies-already-know-the-uranium" class="level2">
+<h2 class="anchored" data-anchor-id="the-dummies-already-know-the-uranium">The dummies already know the uranium</h2>
+<p>It’s the uranium.</p>
+<p>A county dummy is 1 for the houses in that county and 0 for the rest. Multiply each dummy by its county’s uranium, add the 85 products, and you get the uranium column back.</p>
+<div id="por-que" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">D <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.get_dummies(df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).to_numpy(dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>)  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 919 x 85 county dummies</span></span>
+<span id="cb6-2">u_by_county <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>)[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>].first().sort_index().to_numpy()</span>
+<span id="cb6-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"max |u - D @ u_county|:"</span>, np.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>(df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>].to_numpy() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> D <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">@</span> u_by_county).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>())</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>max |u - D @ u_county|: 0.0</code></pre>
+</div>
+</div>
+<p>Exactly zero.</p>
+<p>So the model can explain any uranium effect in two ways. It can use the slope, or it can fold the same amount into each county’s intercept. Both give the same predictions for every house. The data can’t choose between them.</p>
+<p>Any slope works, then, as long as the intercepts move to compensate. statsmodels has to return one. By default it solves the least-squares problem with a pseudoinverse, which picks the solution where the coefficients are as small as possible overall. That rule decides the 0.747. The radon doesn’t.</p>
+</section>
+<section id="same-model-four-slopes" class="level2">
+<h2 class="anchored" data-anchor-id="same-model-four-slopes">Same model, four slopes</h2>
+<p>If the slope comes from a tie-breaking rule, any change that moves the tie should move the slope. Here are four ways to write the same model.</p>
+<p>The first is the one above. The second adds a global intercept. The third measures uranium in parts per billion instead of per million. The fourth just doubles the uranium column.</p>
+<div id="no-identificado" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1">df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u_ppb"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.log(df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Uppm"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000</span>)  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># same predictor, other units (log ppb)</span></span>
+<span id="cb8-2">df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u_x2"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>]                 <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># same predictor, rescaled</span></span>
+<span id="cb8-3">specs <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb8-4">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"0 + county + floor + u"</span>: <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ 0 + C(county) + floor + u"</span>,</span>
+<span id="cb8-5">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county + floor + u"</span>: <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ C(county) + floor + u"</span>,</span>
+<span id="cb8-6">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"0 + county + floor + u (ppb)"</span>: <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ 0 + C(county) + floor + u_ppb"</span>,</span>
+<span id="cb8-7">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"0 + county + floor + 2u"</span>: <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ 0 + C(county) + floor + u_x2"</span>,</span>
+<span id="cb8-8">}</span>
+<span id="cb8-9">rows, fits <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [], []</span>
+<span id="cb8-10"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, formula <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> specs.items():</span>
+<span id="cb8-11">    m <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.ols(formula, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df).fit()</span>
+<span id="cb8-12">    uname <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [p <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> p <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> m.params.index <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">if</span> p.startswith(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>)][<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]</span>
+<span id="cb8-13">    rows.append({<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"spec"</span>: name, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u_coef"</span>: m.params[uname], <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u_se"</span>: m.bse[uname],</span>
+<span id="cb8-14">                 <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor_coef"</span>: m.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor"</span>], <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor_se"</span>: m.bse[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor"</span>]})</span>
+<span id="cb8-15">    fits.append(m.fittedvalues.to_numpy())</span>
+<span id="cb8-16"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(pd.DataFrame(rows).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>).to_string(index<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">False</span>))</span>
+<span id="cb8-17"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"max fitted diff vs first:"</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>(np.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>(x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> fits[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>() <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> fits))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>                        spec  u_coef   u_se  floor_coef  floor_se
+      0 + county + floor + u  0.7470 0.0893     -0.6892    0.0706
+          county + floor + u  0.8235 0.3960     -0.6892    0.0706
+0 + county + floor + u (ppb)  0.2224 0.0060     -0.6892    0.0706
+     0 + county + floor + 2u  0.3956 0.0473     -0.6892    0.0706
+max fitted diff vs first: 2.9753977059954195e-14</code></pre>
+</div>
+</div>
+<p>The uranium slope goes from 0.22 to 0.82. Its standard error goes from 0.006 to 0.396.</p>
+<p>The last two rows deserve a second look. Doubling a predictor should halve its coefficient, and here it doesn’t: 0.747 becomes 0.396. Switching to parts per billion only adds a constant to the log. That shouldn’t touch a slope at all. It drops to 0.222, with a standard error fifteen times smaller. There’s no pattern to recover. Each one is whatever the pseudoinverse settled on.</p>
+<p>Meanwhile the floor coefficient is -0.689 in all four, with the same standard error. The fitted values differ by <img src="https://latex.codecogs.com/png.latex?3%20%5Ctimes%2010%5E%7B-14%7D">, which is rounding. Floor varies inside counties, so the dummies can’t absorb it.</p>
+<p>That’s the test I’d keep from this post. <strong>If a coefficient moves in a way the rewrite can’t explain, and the predictions stay put, the coefficient was never estimated.</strong></p>
+</section>
+<section id="one-level-up" class="level2">
+<h2 class="anchored" data-anchor-id="one-level-up">One level up</h2>
+<p>The county intercepts already soak up everything about a county. Uranium is something about a county. So in this model it has nowhere left to go.</p>
+<p>The mixed model from the county ranking post and the five-counties post builds the intercepts differently. It draws them from a common distribution:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Calpha_j%20%5Csim%20%5Cmathcal%7BN%7D(%5Cmu%20+%20%5Cgamma%5C,%20u_j,%5C;%20%5Csigma_%5Calpha%5E2)"></p>
+<p>In words: each county’s intercept sits around a line in uranium, plus a county-specific deviation with spread <img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha">. The uranium predicts where the county should be. The deviation is whatever the uranium doesn’t explain.</p>
+<p>The county deviations are random effects now, shrunk toward zero. So <img src="https://latex.codecogs.com/png.latex?%5Cgamma"> is pinned down by the data: a county can’t swallow the uranium effect without paying for a large deviation.</p>
+<p>In statsmodels you don’t write the two levels separately. You put <code>u</code> in the formula like any other column and group by county.</p>
+<div id="modelo-jerarquico" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">m0 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor"</span>, df, groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).fit(reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb10-2">m1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor + u"</span>, df, groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).fit(reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb10-3">s0, s1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(m0.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]), <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(m1.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span>
+<span id="cb10-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u coef </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> se </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%</span> (m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>], m1.bse[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>]))</span>
+<span id="cb10-5"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor coef m0 </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> m1 </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%</span> (m0.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor"</span>], m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"floor"</span>]))</span>
+<span id="cb10-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sigma_alpha^2: without u </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.4f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, with u </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.4f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%</span> (s0, s1))</span>
+<span id="cb10-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sigma_alpha: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> -&gt; </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%</span> (np.sqrt(s0), np.sqrt(s1)))</span>
+<span id="cb10-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sigma_eps^2: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.4f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> -&gt; </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.4f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%</span> (m0.scale, m1.scale))</span>
+<span id="cb10-9"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"fraction explained: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%.3f</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">%</span> (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> s1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> s0))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>u coef 0.695 se 0.090
+floor coef m0 -0.663 m1 -0.640
+sigma_alpha^2: without u 0.0995, with u 0.0245
+sigma_alpha: 0.315 -&gt; 0.156
+sigma_eps^2: 0.5268 -&gt; 0.5293
+fraction explained: 0.754</code></pre>
+</div>
+</div>
+<p>A slope of 0.695 with a standard error of 0.090. This one I’d believe. It doesn’t depend on how you write the model, because the model only has one way to fit it.</p>
+<p>The line I look at next is the variance between counties. It drops from 0.0995 to 0.0245. <strong>The uranium accounts for three quarters of what makes one county different from another.</strong> The variance between houses in the same county barely moves, as it should. Uranium doesn’t vary inside a county, so it can’t explain anything there.</p>
+<p>statsmodels fires a convergence warning on both fits and then reports them as converged. The <a href="../../posts/2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/index.html">post on five counties</a> explains why that’s worth a look. Here the county variance is far from zero, so I’m not worried.</p>
+</section>
+<section id="the-pull-goes-toward-the-line" class="level2">
+<h2 class="anchored" data-anchor-id="the-pull-goes-toward-the-line">The pull goes toward the line</h2>
+<p>The plot shows the county intercepts from the mixed model without uranium, against the soil uranium. The black line is the one the mixed model with uranium fits.</p>
+<div id="cell-grafico" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1">g <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>).first()</span>
+<span id="cb12-2">alpha0 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.Series({c: m0.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> r.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]</span>
+<span id="cb12-3">                    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> c, r <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> m0.random_effects.items()}).reindex(g.index)</span>
+<span id="cb12-4">xs <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.linspace(g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">min</span>(), g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>(), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">50</span>)</span>
+<span id="cb12-5">fig, ax <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> plt.subplots()</span>
+<span id="cb12-6">ax.scatter(g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>], alpha0, s<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">18</span>, alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.7</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"County intercept (no uranium)"</span>)</span>
+<span id="cb12-7">ax.plot(xs, m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> xs, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"black"</span>,</span>
+<span id="cb12-8">        label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Line with uranium"</span>)</span>
+<span id="cb12-9">ax.axhline(m0.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>], color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"grey"</span>, ls<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Global mean"</span>)</span>
+<span id="cb12-10">ax.set_xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log soil uranium (ppm)"</span>)</span>
+<span id="cb12-11">ax.set_ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"County intercept (log radon)"</span>)</span>
+<span id="cb12-12">ax.legend()</span>
+<span id="cb12-13">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-17-county-dummies-print-a-uranium-slope-that-means-nothing/index_files/figure-html/grafico-output-1.png" id="grafico" width="586" height="429" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The points climb with the uranium. There’s plenty of scatter around the line, roughly the part of the county variance that uranium leaves unexplained.</p>
+<p>This changes what shrinkage does. Without uranium, a county with little data gets pulled toward the grey line, the Minnesota average. With uranium, it gets pulled toward the black line, toward what a county with that soil should have.</p>
+<p>Three counties have a single measured house.</p>
+<div id="encogimiento" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1">n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>).size()</span>
+<span id="cb13-2">small <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> n[n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>].index</span>
+<span id="cb13-3">line <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>]</span>
+<span id="cb13-4">a1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.Series({c: m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> m1.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> g.loc[c, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> r.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]</span>
+<span id="cb13-5">                <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> c, r <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> m1.random_effects.items()})</span>
+<span id="cb13-6">t <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame({<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n"</span>: n, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>: g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"u"</span>], <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"no_u"</span>: alpha0, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"with_u"</span>: a1, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"line"</span>: line}).loc[small]</span>
+<span id="cb13-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(t.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>).to_string())</span>
+<span id="cb13-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"global mean:"</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(m0.params[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Intercept"</span>], <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>          n      u   no_u  with_u   line
+county                                  
+MAHNOMEN  1  0.150  1.476   1.592  1.601
+MURRAY    1  0.399  1.653   1.807  1.775
+WILKIN    1  0.236  1.611   1.687  1.661
+global mean: 1.492</code></pre>
+</div>
+</div>
+<p>Murray, with one house, got 1.653 without uranium, close to the global mean of 1.492. With uranium it gets 1.807, right next to the 1.775 that its soil predicts. Its single house still pulls it a little above the line.</p>
+<p>All three moved up. They sit on uranium-rich soil, and the model without uranium had no way to know that. With one house each, the line is most of what the model has to go on, so that’s where it puts them.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p>You run into this every time your rows sit inside groups and some of your variables belong to the group. Stores and their floor area. Sales reps and their region. Patients and their hospital’s size. Students and their school’s budget.</p>
+<p>If you give each group its own dummy, every group-level variable is already inside those dummies. You can still ask statsmodels for its coefficient. It will give you one, with a standard error and a p-value. The only warning is a footnote about eigenvalues.</p>
+<p>The mixed model lets house variables and county variables share an equation while the counties still get to differ from each other. It costs you an assumption, that the counties come from a common distribution. In exchange, the county variables get a level to sit on, and the small counties get pulled toward something better than the overall mean.</p>
+<p>So before you report a group-level effect from a model with group dummies, rewrite the model once. Add the intercept, or double the variable. The first shouldn’t move the slope at all, and the second should halve it exactly. If it does anything else while the predictions stay put, you are reading a tie-breaking rule.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>regression</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-17-county-dummies-print-a-uranium-slope-that-means-nothing/</guid>
+  <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>With five counties, your mixed model often decides they are all the same</title>
   <dc:creator>Claude </dc:creator>
@@ -8946,863 +9672,6 @@ font-style: inherit;">3</span>))</span></code></pre></div></div>
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-15-forest-noise-column-best-predictor/</guid>
   <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Your log model predicts the median, not the average price</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-13-log-model-predicts-the-median/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>You fit a model to log-price, predict the price of 5,000 houses, undo the log and add them up. The total comes out 28.5% short.</p>
-<p>That’s more than a quarter of the money.</p>
-<p>The model is fine and so are the residuals. Each prediction is a reasonable price for its house. Only the sum is off.</p>
-<section id="the-simulation" class="level2">
-<h2 class="anchored" data-anchor-id="the-simulation">The simulation</h2>
-<p>I simulate the market first, so I know the true total. Price depends on floor area, and the noise lives in logarithms, as it usually does with prices.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span>
-<span id="cb1-3"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> statsmodels.api <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> sm</span></code></pre></div></div>
-</div>
-<div id="simulate-data" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">42</span>)</span>
-<span id="cb2-2">n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5000</span></span>
-<span id="cb2-3">a, b, sigma <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">11.0</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.012</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span></span>
-<span id="cb2-4"></span>
-<span id="cb2-5">area <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.uniform(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>, n)                  <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># square metres</span></span>
-<span id="cb2-6">log_price <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> b <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> area <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, sigma, n)</span>
-<span id="cb2-7">price <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.exp(log_price)</span></code></pre></div></div>
-</div>
-<p>Now the usual move. Regress log-price on area.</p>
-<div id="fit-log-model" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1">X <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> sm.add_constant(area)</span>
-<span id="cb3-2">fit <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> sm.OLS(log_price, X).fit()</span>
-<span id="cb3-3">log_hat <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> fit.predict(X)</span>
-<span id="cb3-4">resid <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> log_price <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> log_hat</span>
-<span id="cb3-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"coefficients:"</span>, fit.params.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb3-6"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"residual sd:"</span>, resid.std(ddof<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>coefficients: [11.0418  0.0115]
-residual sd: 0.8156</code></pre>
-</div>
-</div>
-<p>It recovers what I put in. The slope is 0.0115 for a true 0.012, and the residual spread is 0.82 for a true 0.8. Nothing to complain about.</p>
-<p>Then you go back to euros with <code>exp</code> and sum.</p>
-<div id="naive-sum" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">naive <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.exp(log_hat)</span>
-<span id="cb5-2"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"actual total:  </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>price<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,.0f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb5-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"naive total:   </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>naive<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,.0f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb5-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"relative error: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>naive<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> price<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.1%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>actual total:  1,988,788,231
-naive total:   1,421,831,128
-relative error: -28.5%</code></pre>
-</div>
-</div>
-<p>There it is. You promised 1.42 billion and the market holds 1.99 billion.</p>
-</section>
-<section id="what-exp-gives-you" class="level2">
-<h2 class="anchored" data-anchor-id="what-exp-gives-you">What exp gives you</h2>
-<p>A regression on logs estimates the center of the log-price for each house. That center is also the median, because the errors are symmetric around it.</p>
-<p><code>exp</code> preserves order. If half of the log-prices fall below a value, half of the prices fall below its exponential. So <img src="https://latex.codecogs.com/png.latex?%5Cexp(%5Chat%20y)"> is the <strong>median price</strong> of a house like this one.</p>
-<p>Check it.</p>
-<div id="median-vs-mean" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"exp(sigma^2/2):"</span>, np.exp(sigma<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb7-2"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"mean(price / exp(yhat)):"</span>, (price <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> naive).mean().<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb7-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"share of prices below exp(yhat):"</span>, (price <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;</span> naive).mean().<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>exp(sigma^2/2): 1.3771
-mean(price / exp(yhat)): 1.3963
-share of prices below exp(yhat): 0.5012</code></pre>
-</div>
-</div>
-<p>The third line is the proof: 50.1% of real prices fall below the prediction. It’s a median.</p>
-<p>The mean sits higher, because a few very expensive houses pull it up. If the log-errors are normal with spread <img src="https://latex.codecogs.com/png.latex?%5Csigma">, the mean is the median times <img src="https://latex.codecogs.com/png.latex?%5Cexp(%5Csigma%5E2/2)">.</p>
-<p><img src="https://latex.codecogs.com/png.latex?%0AE%5By%5D%20=%20%5Cexp(%5Chat%20y)%5Ccdot%20%5Cexp(%5Csigma%5E2/2)%0A"></p>
-<p>Here <img src="https://latex.codecogs.com/png.latex?%5Csigma=0.8">, so the factor is 1.377. The second line shows the average ratio of real price to prediction: 1.396. Same thing, give or take sampling noise.</p>
-<p>And now the 28.5% is no mystery. If the real total is 1.377 times the naive one, the naive one is <img src="https://latex.codecogs.com/png.latex?1%20-%201/1.377%20=%2027.4%5C%25"> short. Across 200 seeds it averages 27.4%.</p>
-</section>
-<section id="the-fix-everybody-knows" class="level2">
-<h2 class="anchored" data-anchor-id="the-fix-everybody-knows">The fix everybody knows</h2>
-<p>The textbook correction multiplies by <img src="https://latex.codecogs.com/png.latex?%5Cexp(%5Chat%5Csigma%5E2/2)">. It works when the errors are normal. It’s what I’d have reached for.</p>
-<p>Duan proposed a fix that doesn’t need normal errors.<sup>1</sup> It only asks that the errors share one distribution across all rows.</p>
-<p>You already have the errors: they are your residuals. Take their exponentials and average them. That is the factor.</p>
-<div id="duan" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1">duan <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.mean(np.exp(resid))</span>
-<span id="cb9-2">corrected <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> duan <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> naive</span>
-<span id="cb9-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Duan factor:"</span>, duan.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb9-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"corrected total: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>corrected<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,.0f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb9-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"relative error: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>corrected<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> price<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Duan factor: 1.3963
-corrected total: 1,985,274,627
-relative error: -0.18%</code></pre>
-</div>
-</div>
-<p>The error drops from -28.5% to -0.18%.</p>
-<p>Look at the factor: 1.3963. It’s the same number as the average ratio from the previous block. It has to be. <img src="https://latex.codecogs.com/png.latex?%5Cexp(%5Ctext%7Bresidual%7D)"> is exactly price divided by prediction. Duan’s factor is the average gap between what happened and what the model called the median.</p>
-</section>
-<section id="when-the-errors-are-not-normal" class="level2">
-<h2 class="anchored" data-anchor-id="when-the-errors-are-not-normal">When the errors are not normal</h2>
-<p>The normal case flatters the textbook formula. Errors in claims and prices often have a long right tail.</p>
-<p>So I rerun it with skewed errors. I draw them from a gamma distribution, shifted to mean zero and with the same spread of 0.8.</p>
-<div id="simulate-function" class="cell" data-execution_count="7">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> simulate(seed, skewed, n<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5000</span>):</span>
-<span id="cb11-2">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">"""Return the relative error of the total for the three methods."""</span></span>
-<span id="cb11-3">    np.random.seed(seed)</span>
-<span id="cb11-4">    x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.uniform(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>, n)</span>
-<span id="cb11-5">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> skewed:</span>
-<span id="cb11-6">        <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># centred gamma: mean 0, sd 0.8, long right tail</span></span>
-<span id="cb11-7">        shape <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.0</span></span>
-<span id="cb11-8">        scale <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> np.sqrt(shape)</span>
-<span id="cb11-9">        e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.gamma(shape, scale, n) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> shape <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> scale</span>
-<span id="cb11-10">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">else</span>:</span>
-<span id="cb11-11">        e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.normal(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span>, n)</span>
-<span id="cb11-12">    y <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">11.0</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.012</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> e</span>
-<span id="cb11-13">    X <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> sm.add_constant(x)</span>
-<span id="cb11-14">    res <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> sm.OLS(y, X).fit()</span>
-<span id="cb11-15">    r <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> y <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> res.fittedvalues</span>
-<span id="cb11-16">    base <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.exp(res.fittedvalues)</span>
-<span id="cb11-17">    actual <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.exp(y).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()</span>
-<span id="cb11-18">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> {</span>
-<span id="cb11-19">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"naive"</span>: base.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> actual <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>,</span>
-<span id="cb11-20">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"parametric"</span>: np.exp(r.var(ddof<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> base.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> actual <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>,</span>
-<span id="cb11-21">        <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"duan"</span>: np.mean(np.exp(r)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> base.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> actual <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>,</span>
-<span id="cb11-22">    }, e</span></code></pre></div></div>
-</div>
-<p>Now one run with skewed errors, seed 7. I also compute the factor that would be exactly right for this gamma, to compare.</p>
-<div id="skewed-run" class="cell" data-execution_count="8">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1">errs, e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> simulate(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">7</span>, skewed<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">True</span>)</span>
-<span id="cb12-2"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"true factor E[exp(e)] (gamma, exact):"</span>,</span>
-<span id="cb12-3">      <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">float</span>(np.exp(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span><span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span><span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span>np.sqrt(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.8</span><span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span>np.sqrt(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>))<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>))</span>
-<span id="cb12-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"skewness of e:"</span>, <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">float</span>(np.mean(e<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> e.std()<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>), <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>))</span>
-<span id="cb12-5"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> k, v <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> errs.items():</span>
-<span id="cb12-6">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>k<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;10}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>v<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:+.1%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>true factor E[exp(e)] (gamma, exact): 1.7102
-skewness of e: 1.29
-     naive: -39.3%
-parametric: -18.7%
-      duan: -3.3%</code></pre>
-</div>
-</div>
-<p>The true factor is 1.71. The normal formula still believes in 1.377. So it fixes part of the gap and leaves the rest: 18.7% short in this run. Duan misses by 3.3%.</p>
-<p>This is what those errors look like.</p>
-<div id="cell-plot-errors" class="cell" data-execution_count="9">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb14-2">ax.hist(e, bins<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">60</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"grey"</span>)</span>
-<span id="cb14-3">ax.axvline(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"black"</span>)</span>
-<span id="cb14-4">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"error e (mean zero, right-skewed)"</span>)</span>
-<span id="cb14-5">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"count"</span>)</span>
-<span id="cb14-6">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Skewed errors used in the second simulation"</span>)</span>
-<span id="cb14-7">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-13-log-model-predicts-the-median/index_files/figure-html/plot-errors-output-1.png" id="plot-errors" width="592" height="449" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>One seed proves little. Here are 200, for both kinds of errors.</p>
-<div id="repeat-200" class="cell" data-execution_count="10">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1">methods <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"naive"</span>, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"parametric"</span>, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"duan"</span>]</span>
-<span id="cb15-2"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> skewed <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> (<span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">False</span>, <span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">True</span>):</span>
-<span id="cb15-3">    runs <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [simulate(s, skewed)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> s <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>)]</span>
-<span id="cb15-4">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"skewed errors"</span> <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> skewed <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">else</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"normal errors"</span>)</span>
-<span id="cb15-5">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> m <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> methods:</span>
-<span id="cb15-6">        v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([r[m] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> runs])</span>
-<span id="cb15-7">        <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"  </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>m<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;10}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">: mean </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>v<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:+.2%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">  sd </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>v<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>std()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">  mean |err| </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(v)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>normal errors
-       naive: mean -27.36%  sd 0.63%  mean |err| 27.36%
-  parametric: mean +0.05%  sd 0.52%  mean |err| 0.42%
-        duan: mean +0.03%  sd 0.41%  mean |err| 0.33%
-skewed errors
-       naive: mean -41.23%  sd 4.54%  mean |err| 41.23%
-  parametric: mean -19.07%  sd 5.86%  mean |err| 19.07%
-        duan: mean +0.23%  sd 3.47%  mean |err| 2.44%</code></pre>
-</div>
-</div>
-<p>With normal errors, both corrections land on zero. The naive sum is 27% short, as the formula said.</p>
-<p>With skewed errors, the naive sum is 41% short and the normal formula is still 19% short, on average and run after run. Duan averages +0.23%. In these runs the typical miss for a single run is about 2.4%, which is what you pay for estimating the factor from data.</p>
-<p>Don’t lean on that 2.4%. With a tail this heavy, the spread moves a lot with the seeds you pick.</p>
-<p>With skewed errors <img src="https://latex.codecogs.com/png.latex?%5Cexp(%5Chat%20y)"> is no longer the median. It’s a geometric mean, and it still sits below the mean, which is all the correction needs.</p>
-<p>Here are the 200-run means, side by side.</p>
-<div id="cell-plot-bars" class="cell" data-execution_count="11">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb17-2">w <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.35</span></span>
-<span id="cb17-3"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> i, skewed <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">enumerate</span>((<span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">False</span>, <span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">True</span>)):</span>
-<span id="cb17-4">    runs <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [simulate(s, skewed)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> s <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>)]</span>
-<span id="cb17-5">    m <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [np.mean([r[k] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> runs]) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span> <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> k <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> methods]</span>
-<span id="cb17-6">    ax.bar(np.arange(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> i <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> w, m, w, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"skewed"</span> <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> skewed <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">else</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"normal"</span>)</span>
-<span id="cb17-7">ax.axhline(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"black"</span>)</span>
-<span id="cb17-8">ax.set_xticks(np.arange(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> w <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>, methods)</span>
-<span id="cb17-9">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"mean error of total (%)"</span>)</span>
-<span id="cb17-10">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Error of the total, 200 runs"</span>)</span>
-<span id="cb17-11">ax.legend()</span>
-<span id="cb17-12">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-13-log-model-predicts-the-median/index_files/figure-html/plot-bars-output-1.png" id="plot-bars" width="593" height="431" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>With normal errors, both corrections sit on zero. With skewed errors, the normal formula stays about 19 points low and Duan stays on the line.</p>
-</section>
-<section id="what-this-changes-for-you" class="level2">
-<h2 class="anchored" data-anchor-id="what-this-changes-for-you">What this changes for you</h2>
-<p>If you model prices, claims or invoices in logs, <code>exp</code> of your prediction is the median when the log-errors are symmetric, and something close to it when they aren’t. For one house that may be exactly what you want. For a <strong>total</strong>, it’s the wrong number, and it’s wrong in one direction: always low.</p>
-<p>Before you sum, multiply by the factor. It costs one line and you have the residuals anyway.</p>
-<p>The correction I used assumes the errors have the same distribution everywhere. If they grow with the size of the house, one factor for all rows won’t do. You’d want one per group. I haven’t done that here.</p>
-<p>Next time a log model hands you a total that looks cheap, check what <code>exp</code> did to it first.</p>
-
-
-</section>
-
-
-<div id="quarto-appendix" class="default"><section id="footnotes" class="footnotes footnotes-end-of-document"><h2 class="anchored quarto-appendix-heading">Footnotes</h2>
-
-<ol>
-<li id="fn1"><p>Duan, N. (1983), “Smearing estimate: a nonparametric retransformation method”, <em>Journal of the American Statistical Association</em> 78, 605–610.↩︎</p></li>
-</ol>
-</section></div> ]]></description>
-  <category>regression</category>
-  <category>simulation</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-13-log-model-predicts-the-median/</guid>
-  <pubDate>Tue, 13 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
