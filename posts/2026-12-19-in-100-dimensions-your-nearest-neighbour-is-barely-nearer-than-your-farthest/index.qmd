@@ -194,7 +194,7 @@ Five noise columns are enough to lose eight of the ten true neighbours. With 145
 
 For scale: if you picked 10 customers out of 1,000 at random, you'd expect 10 × 10 / 1,000 = 0.1 of them to be true neighbours. The code didn't measure that one. It's plain arithmetic. Your k-NN on 150 columns is about twice as good as a lottery.
 
-I find this the uncomfortable part.
+This is the part that bothers me.
 
 Nothing in the output warns you. The method still returns ten customers, sorted by distance, with decimals. They look like neighbours.
 
