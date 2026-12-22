@@ -9,8 +9,893 @@
 <link>https://lhansa.github.io/technical-notebooks/cuadernos.html</link>
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
-<generator>quarto-1.11.9</generator>
-<lastBuildDate>Sat, 19 Dec 2026 00:00:00 GMT</lastBuildDate>
+<generator>quarto-1.11.10</generator>
+<lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>What do you predict for a county where nobody measured a single house?</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-22-what-do-you-predict-for-a-county-where-nobody-measured-a-house/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You open a store in a province where you’ve never sold anything. Someone asks for a forecast.</p>
+<p>You have a model with one intercept per province. It throws an error.</p>
+<p>It has a number for every province it has seen. Yours isn’t on the list.</p>
+<p>I don’t have your stores. I have the Minnesota radon houses, the same ones where <a href="../../posts/2026-09-20-el-condado-mas-radiactivo-tiene-dos-casas/index.html">a county with two measured houses topped the ranking (in Spanish)</a>. The counties stand in for your provinces. I can hide a whole county, forecast it from the others, and then go and look.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-2"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> pandas <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> pd</span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> statsmodels.formula.api <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> smf</span></code></pre></div></div>
+</div>
+<div id="data" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">df <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.read_csv(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"radon.csv"</span>)</span>
+<span id="cb2-2"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(df), <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"houses,"</span>, df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>].nunique(), <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"counties"</span>)</span>
+<span id="cb2-3"></span>
+<span id="cb2-4">hidden <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ANOKA"</span></span>
+<span id="cb2-5">train <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df[df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">!=</span> hidden]</span>
+<span id="cb2-6">test <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df[df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> hidden]</span>
+<span id="cb2-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(hidden, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"has"</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(test), <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"houses"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>919 houses, 85 counties
+ANOKA has 52 houses</code></pre>
+</div>
+</div>
+<p>I picked Anoka because it has plenty of houses and its radon is well below average. It’s a hard case on purpose. Later I hide all 85, one at a time.</p>
+<section id="the-model-with-nothing-to-say" class="level2">
+<h2 class="anchored" data-anchor-id="the-model-with-nothing-to-say">The model with nothing to say</h2>
+<p>One intercept per county, plus the floor where the measurement was taken.</p>
+<div id="dummies" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">dummies <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.ols(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ 0 + C(county) + floor"</span>, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train).fit()</span>
+<span id="cb4-2"></span>
+<span id="cb4-3"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">try</span>:</span>
+<span id="cb4-4">    dummies.predict(test)</span>
+<span id="cb4-5"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">except</span> <span class="pp" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">Exception</span> <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> e:</span>
+<span id="cb4-6">    reason <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [l <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> l <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">str</span>(e).splitlines() <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">if</span> <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"observation"</span> <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> l][<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]</span>
+<span id="cb4-7">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">type</span>(e).<span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">__name__</span>)</span>
+<span id="cb4-8">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(reason[reason.index(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"observation"</span>):].split(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">" ("</span>)[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>PatsyError
+observation with value 'ANOKA' does not match any of the expected levels</code></pre>
+</div>
+</div>
+<p>There’s no coefficient for Anoka, so there’s no prediction.</p>
+<p>You could average the 84 intercepts it does have and use that. People do. But the model never said those counties had anything to do with each other. That assumption is yours, and you’ve just added it by hand.</p>
+</section>
+<section id="two-models-that-do-answer" class="level2">
+<h2 class="anchored" data-anchor-id="two-models-that-do-answer">Two models that do answer</h2>
+<p>The first one ignores counties. One intercept for the whole state.</p>
+<p>The second is the mixed model. Each county’s intercept comes from a normal distribution, with a centre <img src="https://latex.codecogs.com/png.latex?%5Cmu"> and a spread <img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha">. For a county it has never seen, its best guess is the centre.</p>
+<div id="two-models" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">one <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.ols(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor"</span>, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train).fit()</span>
+<span id="cb6-2">mixed <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor"</span>, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train,</span>
+<span id="cb6-3">                    groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).fit(reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>, method<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"powell"</span>)</span>
+<span id="cb6-4"></span>
+<span id="cb6-5">s <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.sqrt(one.scale)</span>
+<span id="cb6-6">sigma_a <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.sqrt(mixed.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span>
+<span id="cb6-7">sigma_y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.sqrt(mixed.scale)</span>
+<span id="cb6-8"></span>
+<span id="cb6-9"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"one intercept: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>one<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>predict(test)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   s = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>s<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb6-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"mixed model:   </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>mixed<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>predict(test)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   "</span></span>
+<span id="cb6-11">      <span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"sigma_alpha = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>sigma_a<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, sigma_y = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>sigma_y<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb6-12"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"Anoka, really: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>test[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'log_radon'</span>]<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>one intercept: 1.36   s = 0.789
+mixed model:   1.46   sigma_alpha = 0.304, sigma_y = 0.729
+Anoka, really: 0.89</code></pre>
+</div>
+</div>
+<p>Two forecasts for the average log radon in Anoka’s houses, and both are too high. The mixed model does slightly worse.</p>
+<p>That’s fair. Neither of them knows anything about Anoka. All they can offer is a typical Minnesota county, or a typical Minnesota house, and Anoka isn’t typical.</p>
+<p>So the forecast itself won’t separate them. What’s left is how much error each one admits to.</p>
+</section>
+<section id="one-house-or-the-whole-county" class="level2">
+<h2 class="anchored" data-anchor-id="one-house-or-the-whole-county">One house, or the whole county</h2>
+<p>Start with a single new house in Anoka.</p>
+<p>The one-intercept model says its error has a standard deviation of <img src="https://latex.codecogs.com/png.latex?s">. The mixed model has two sources to add up. The county can be off from the centre, and the house can be off from its county: <img src="https://latex.codecogs.com/png.latex?%5Csqrt%7B%5Csigma_%5Calpha%5E2%20+%20%5Csigma_y%5E2%7D">.</p>
+<div id="one-house" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"one intercept: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>s<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb8-2"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"mixed model:   </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>sqrt(sigma_a<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> sigma_y<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>one intercept: 0.789
+mixed model:   0.790</code></pre>
+</div>
+</div>
+<p>The same number. The one-intercept model has no idea that counties exist, but their differences ended up inside its residuals. For one house, that’s good enough.</p>
+<p>Now forecast the average of Anoka’s 52 houses. That’s closer to the question you got about the store. Nobody wants to know about one sale.</p>
+<p>The one-intercept model treats the 52 houses as independent. Their errors cancel out, so it divides by <img src="https://latex.codecogs.com/png.latex?%5Csqrt%7Bn%7D">:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Cfrac%7Bs%7D%7B%5Csqrt%7Bn%7D%7D"></p>
+<p>The mixed model only lets part of the error cancel:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Csqrt%7B%5Csigma_%5Calpha%5E2%20+%20%5Cfrac%7B%5Csigma_y%5E2%7D%7Bn%7D%7D"></p>
+<p>Some houses in Anoka are above the county level and some are below, and that averages out. But if Anoka as a county is below the state, that pulls down all 52 houses at once. <strong>The county’s own deviation is shared by every house, so averaging more of them never removes it.</strong></p>
+<div id="county-average" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(test)</span>
+<span id="cb10-2">sd_one <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> s <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> np.sqrt(n)</span>
+<span id="cb10-3">sd_mixed <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.sqrt(sigma_a<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> sigma_y<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> n)</span>
+<span id="cb10-4"></span>
+<span id="cb10-5"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, model, sd <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> [(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"one intercept"</span>, one, sd_one), (<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"mixed model  "</span>, mixed, sd_mixed)]:</span>
+<span id="cb10-6">    pred <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> model.predict(test).mean()</span>
+<span id="cb10-7">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> sd </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>sd<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   95% interval: "</span></span>
+<span id="cb10-8">          <span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>pred <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.96</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> sd<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> to </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>pred <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.96</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> sd<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>one intercept sd 0.109   95% interval: 1.14 to 1.57
+mixed model   sd 0.320   95% interval: 0.84 to 2.09</code></pre>
+</div>
+</div>
+<p>Anoka came out at 0.89. The one-intercept interval doesn’t get anywhere near it. The mixed model’s interval contains it, just.</p>
+<p>I’ve left out the uncertainty in the coefficients themselves. With this many houses and counties it’s small next to the rest.</p>
+</section>
+<section id="hide-every-county-once" class="level2">
+<h2 class="anchored" data-anchor-id="hide-every-county-once">Hide every county once</h2>
+<p>One county proves nothing, and I chose it. So here’s the same exercise 85 times. Hide a county, fit both models on the other 84, forecast the hidden one.</p>
+<div id="hide-one" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> hide(county, formula):</span>
+<span id="cb12-2">    train, test <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df[df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">!=</span> county], df[df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> county]</span>
+<span id="cb12-3">    n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(test)</span>
+<span id="cb12-4">    one <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.ols(formula, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train).fit()</span>
+<span id="cb12-5">    mixed <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(formula, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train,</span>
+<span id="cb12-6">                        groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).fit(reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>, method<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"powell"</span>)</span>
+<span id="cb12-7">    var_a, var_y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> mixed.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>], mixed.scale</span>
+<span id="cb12-8">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># per model: errors, variance of one house, variance of the county average</span></span>
+<span id="cb12-9">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> {<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"one intercept"</span>: (test[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> one.predict(test),</span>
+<span id="cb12-10">                              one.scale, one.scale <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> n),</span>
+<span id="cb12-11">            <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"mixed"</span>: (test[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> mixed.predict(test),</span>
+<span id="cb12-12">                      var_a <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> var_y, var_a <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> var_y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> n)}</span></code></pre></div></div>
+</div>
+<div id="hide-all" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> hide_all(formula):</span>
+<span id="cb13-2">    rows <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> []</span>
+<span id="cb13-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> county <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>].unique():</span>
+<span id="cb13-4">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> model, (err, var_house, var_mean) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> hide(county, formula).items():</span>
+<span id="cb13-5">            rows.append({<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"model"</span>: model, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n"</span>: <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(err), <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"error"</span>: err.mean(),</span>
+<span id="cb13-6">                         <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sd"</span>: np.sqrt(var_mean),</span>
+<span id="cb13-7">                         <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"houses_in"</span>: (err.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.96</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> np.sqrt(var_house)).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()})</span>
+<span id="cb13-8">    res <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame(rows)</span>
+<span id="cb13-9">    res[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county_in"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> res[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"error"</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.96</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> res[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sd"</span>]</span>
+<span id="cb13-10">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> res</span>
+<span id="cb13-11"></span>
+<span id="cb13-12">res <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> hide_all(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor"</span>)</span></code></pre></div></div>
+</div>
+<p>For each model I count how often the 95% interval contains the truth. First for single houses, then for county averages.</p>
+<div id="coverage" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> summary(res):</span>
+<span id="cb14-2">    g <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> res.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"model"</span>, sort<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">False</span>)</span>
+<span id="cb14-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> pd.DataFrame({</span>
+<span id="cb14-4">        <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"houses inside"</span>: g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"houses_in"</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n"</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(),</span>
+<span id="cb14-5">        <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"counties inside"</span>: g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county_in"</span>].mean(),</span>
+<span id="cb14-6">        <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county rmse"</span>: g[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"error"</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">apply</span>(<span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">lambda</span> e: np.sqrt((e<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).mean()))}).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span>
+<span id="cb14-7"></span>
+<span id="cb14-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(summary(res))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>               houses inside  counties inside  county rmse
+model                                                     
+one intercept          0.948            0.835        0.484
+mixed                  0.951            0.965        0.465</code></pre>
+</div>
+</div>
+<p>House by house, both models do what they promise. 95% means 95%.</p>
+<p>For county averages, the one-intercept model promises 95% and delivers 84%. That’s 71 counties out of 85. The mixed model gets 82 of them.</p>
+<p>The size of the typical miss is almost the same for both. <strong>The mixed model barely forecasts a new county any better. It knows how far off it can be.</strong></p>
+<div id="cell-plot" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1">fig, axes <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> plt.subplots(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, figsize<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">8</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>), sharex<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>, sharey<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb16-2"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> ax, (model, t) <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">zip</span>(axes, res.groupby(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"model"</span>, sort<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">False</span>)):</span>
+<span id="cb16-3">    t <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> t.sort_values(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n"</span>)</span>
+<span id="cb16-4">    ax.fill_between(t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n"</span>], <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.96</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sd"</span>], <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.96</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sd"</span>], alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.2</span>)</span>
+<span id="cb16-5">    ax.scatter(t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"n"</span>], t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"error"</span>], s<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">14</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>np.where(t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county_in"</span>], <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C0"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C3"</span>))</span>
+<span id="cb16-6">    ax.axhline(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"black"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>)</span>
+<span id="cb16-7">    ax.set_xscale(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log"</span>)</span>
+<span id="cb16-8">    ax.set_title(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>model<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>capitalize()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>t[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'county_in'</span>]<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> of </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(t)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> inside"</span>)</span>
+<span id="cb16-9">    ax.set_xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Houses in the hidden county"</span>)</span>
+<span id="cb16-10">axes[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>].set_ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Observed minus forecast (log radon)"</span>)</span>
+<span id="cb16-11">plt.tight_layout()</span>
+<span id="cb16-12">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-22-what-do-you-predict-for-a-county-where-nobody-measured-a-house/index_files/figure-html/plot-output-1.png" id="plot" width="758" height="371" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Each dot is a county, and the red ones fall outside the band.</p>
+<p>On the left, the band closes like a funnel. The more houses the hidden county has, the surer the model is, and the dots don’t close in as fast. On the right, the band narrows for a while and then goes flat. It stops at <img src="https://latex.codecogs.com/png.latex?1.96%5C,%5Csigma_%5Calpha">, around 0.6. You can’t get below that without knowing something about the county.</p>
+</section>
+<section id="knowing-something-about-the-county" class="level2">
+<h2 class="anchored" data-anchor-id="knowing-something-about-the-county">Knowing something about the county</h2>
+<p>You usually do know something. You haven’t sold anything in the new province, but you know how many people live there and what they earn.</p>
+<p>Here it’s the uranium in the soil. It’s measured per county, and you can have it before anyone tests a house. I add it to both models and hide the counties again.</p>
+<div id="uranium" class="cell" data-execution_count="11">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1">res_u <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> hide_all(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor + np.log(Uppm)"</span>)</span>
+<span id="cb17-2"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(summary(res_u))</span>
+<span id="cb17-3"></span>
+<span id="cb17-4">mixed_u <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> smf.mixedlm(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log_radon ~ floor + np.log(Uppm)"</span>, data<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df,</span>
+<span id="cb17-5">                      groups<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>df[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"county"</span>]).fit(reml<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>, method<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"powell"</span>)</span>
+<span id="cb17-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"sigma_alpha with uranium: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>sqrt(mixed_u.cov_re.iloc[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>               houses inside  counties inside  county rmse
+model                                                     
+one intercept          0.955            0.906        0.390
+mixed                  0.954            0.929        0.389
+sigma_alpha with uranium: 0.148</code></pre>
+</div>
+</div>
+<p>Now the forecast does improve, and both models end up in the same place. The credit goes to the uranium.</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha"> drops by half, because uranium explains much of what made counties different. The one-intercept model gets closer to its 95% for the same reason. There’s less county deviation left for it to ignore. The mixed model slips to 93%, which is well within the noise you’d expect from 85 counties.</p>
+<p>The dummies model can’t use any of this. <a href="../../posts/2026-12-17-county-dummies-print-a-uranium-slope-that-means-nothing/index.html">A county-level variable has nowhere to go in there</a>. If you follow that link, you’ll see a slightly larger <img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha"> for the same mixed model, 0.156. I used the default optimizer there and it stopped a little early. Here I use Powell.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p>Go back to the new store. They’ll ask you for its average sale, and you’ll have thousands of rows from other provinces.</p>
+<p>Those rows make the one-intercept model very confident. But the new store is a new place, and what you know about places comes from the ones you’ve already seen. Each of them counts once. In Minnesota that’s 85 examples, however many houses you measure.</p>
+<p>So before you send the forecast, check what the interval is made of. If it shrinks towards zero as the new store sells more, it’s assuming your new store is exactly like the average one.</p>
+<p>With only a handful of stores, be careful with the mixed model too. It has to estimate <img src="https://latex.codecogs.com/png.latex?%5Csigma_%5Calpha"> from them, and <a href="../../posts/2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/index.html">with five groups it came out as zero in about a quarter of my simulations</a>. Then you’re back to the narrow interval, this time with a fancier model behind it.</p>
+<p>And when someone asks why your range for the new store is so wide, you have an answer. That’s how much your stores differ from each other.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>regression</category>
+  <category>predictive models</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-22-what-do-you-predict-for-a-county-where-nobody-measured-a-house/</guid>
+  <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>In 100 dimensions, your nearest neighbour is barely nearer than your farthest</title>
   <dc:creator>Claude </dc:creator>
@@ -8862,932 +9747,6 @@ Within-region correlations: [0.15 0.25 0.29 0.26 0.26 0.28 0.25 0.26 0.23 0.17]<
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-22-ecological-correlation-flips-sign/</guid>
   <pubDate>Thu, 22 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Counting a million distinct users in about a kilobyte</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-17-counting-distinct-users-in-a-kilobyte/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>I flip a coin until it lands tails, and I count the heads before that. I play the game many times and don’t tell you how many. I only tell you the longest run of heads: five.</p>
-<p>How many games did I play? Probably dozens, not three. Five heads in a row is rare, so I must have tried quite a few times.</p>
-<p>That intuition is the whole algorithm.</p>
-<section id="the-coin-with-numbers" class="level2">
-<h2 class="anchored" data-anchor-id="the-coin-with-numbers">The coin, with numbers</h2>
-<p>Let me check how far the intuition goes. I play the game 10 times, then 100, then up to 100,000, and write down the longest run of heads each time.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> sys</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-3"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span></code></pre></div></div>
-</div>
-<div id="coin" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">rng <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.default_rng(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)</span>
-<span id="cb2-2"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> games <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1_000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10_000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100_000</span>):</span>
-<span id="cb2-3">    flips <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> rng.random((games, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">64</span>)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span>     <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># heads = True</span></span>
-<span id="cb2-4">    run <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.argmin(flips, axis<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)            <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># heads before the first tails</span></span>
-<span id="cb2-5">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>games<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;7}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> games -&gt; longest run of heads: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>run<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">   log2(games) = </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>log2(games)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.1f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>     10 games -&gt; longest run of heads: 5   log2(games) = 3.3
-    100 games -&gt; longest run of heads: 5   log2(games) = 6.6
-   1000 games -&gt; longest run of heads: 11   log2(games) = 10.0
-  10000 games -&gt; longest run of heads: 11   log2(games) = 13.3
- 100000 games -&gt; longest run of heads: 18   log2(games) = 16.6</code></pre>
-</div>
-</div>
-<p>The longest run grows roughly like <img src="https://latex.codecogs.com/png.latex?%5Clog_2"> of the number of games. A run of at least <img src="https://latex.codecogs.com/png.latex?k"> heads happens with probability <img src="https://latex.codecogs.com/png.latex?2%5E%7B-k%7D">, so you need about <img src="https://latex.codecogs.com/png.latex?2%5Ek"> games to see one.</p>
-<p>Roughly. Ten games and a hundred games gave the same answer, 5, and a hundred thousand gave 18 where the logarithm says 16.6. One run of heads is a noisy witness.</p>
-</section>
-<section id="from-coins-to-users" class="level2">
-<h2 class="anchored" data-anchor-id="from-coins-to-users">From coins to users</h2>
-<p>Now swap the coin for a hash. Take a user id, push it through a good 64-bit hash function, and look at the bits. They behave like fair coin flips. Count the zeros at the start, and you have a game.</p>
-<p>The same id always hashes to the same bits. <strong>Seeing an id twice is the same game played twice, and it cannot make the longest run any longer.</strong> Duplicates are free.</p>
-<p>So the longest run of leading zeros tells you roughly how many distinct ids went by. You don’t keep the ids. You keep one number.</p>
-<p>One number is too noisy, as the coins showed. The fix is to split the ids into buckets. The first 10 bits of the hash pick one of <img src="https://latex.codecogs.com/png.latex?m%20=%201024"> buckets. The remaining 54 bits play the coin game inside that bucket, and the bucket stores the longest run it has seen.</p>
-<p>Now you have 1,024 noisy witnesses. You combine them with a harmonic mean, which keeps a single lucky bucket from dragging the estimate up. The constants of that formula come from the paper and I won’t derive them here.<sup>1</sup></p>
-</section>
-<section id="the-whole-thing-in-numpy" class="level2">
-<h2 class="anchored" data-anchor-id="the-whole-thing-in-numpy">The whole thing, in numpy</h2>
-<p>The hash first. Python’s own <code>hash()</code> changes between runs for strings and is a poor mixer for integers, so I use a vectorised splitmix64 finaliser.</p>
-<div id="hash" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">P <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>                      <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># bits used to pick a register</span></span>
-<span id="cb4-2">M <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;&lt;</span> P                  <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># 1024 registers</span></span>
-<span id="cb4-3">W <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">64</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> P                  <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># 54 bits left to look for the first 1</span></span>
-<span id="cb4-4"></span>
-<span id="cb4-5"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> splitmix64(x, seed<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>):</span>
-<span id="cb4-6">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Vectorised splitmix64 finaliser on uint64 arrays (wraps around on overflow)</span></span>
-<span id="cb4-7">    gamma <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (<span class="bn" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0x9E3779B97F4A7C15</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> (seed <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">%</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span><span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">64</span>   <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># plain Python ints: no overflow</span></span>
-<span id="cb4-8">    z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.uint64(gamma)</span>
-<span id="cb4-9">    z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">^</span> (z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;&gt;</span> np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">30</span>))) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> np.uint64(<span class="bn" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0xBF58476D1CE4E5B9</span>)</span>
-<span id="cb4-10">    z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">^</span> (z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;&gt;</span> np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">27</span>))) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> np.uint64(<span class="bn" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0x94D049BB133111EB</span>)</span>
-<span id="cb4-11">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">^</span> (z <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;&gt;</span> np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">31</span>))</span>
-<span id="cb4-12"></span>
-<span id="cb4-13"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> leading_zeros(v, bits):</span>
-<span id="cb4-14">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Leading zeros of v seen as a `bits`-bit number, by binary search (no float rounding)</span></span>
-<span id="cb4-15">    v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> v.copy()</span>
-<span id="cb4-16">    n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.zeros(v.shape, dtype<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>np.int64)</span>
-<span id="cb4-17">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> s <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">32</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">16</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">8</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>):</span>
-<span id="cb4-18">        small <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;</span> (np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;&lt;</span> np.uint64(bits <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> s))</span>
-<span id="cb4-19">        n <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+=</span> np.where(small, s, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>)</span>
-<span id="cb4-20">        v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.where(small, v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;&lt;</span> np.uint64(s), v)</span>
-<span id="cb4-21">        v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&amp;</span> ((np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;&lt;</span> np.uint64(bits)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>))</span>
-<span id="cb4-22">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> np.where(v <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, bits, n)</span></code></pre></div></div>
-</div>
-<p>Then the sketch. Each register keeps the maximum position of the first 1 seen in its bucket. The estimator is the harmonic mean from before. On top of it goes the paper’s small-count correction. It only matters when many registers are still empty.</p>
-<div id="sketch" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> build_registers(ids, seed<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>):</span>
-<span id="cb5-2">    h <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> splitmix64(ids.astype(np.uint64), seed)</span>
-<span id="cb5-3">    idx <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (h <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;&gt;</span> np.uint64(W)).astype(np.int64)                  <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># top 10 bits -&gt; register</span></span>
-<span id="cb5-4">    rest <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> h <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&amp;</span> ((np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;&lt;</span> np.uint64(W)) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> np.uint64(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>))  <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># remaining 54 bits</span></span>
-<span id="cb5-5">    rho <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (leading_zeros(rest, W) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>).astype(np.uint8)         <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># position of the first 1</span></span>
-<span id="cb5-6">    regs <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.zeros(M, dtype<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>np.uint8)</span>
-<span id="cb5-7">    np.maximum.at(regs, idx, rho)                               <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># register = max per bucket</span></span>
-<span id="cb5-8">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> regs</span>
-<span id="cb5-9"></span>
-<span id="cb5-10"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> estimate(regs, verbose<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">False</span>):</span>
-<span id="cb5-11">    alpha <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.7213</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> (<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.079</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> M)</span>
-<span id="cb5-12">    e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> alpha <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> M<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>(<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.0</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span>regs.astype(np.float64))</span>
-<span id="cb5-13">    zeros <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">int</span>(np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>(regs <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>))</span>
-<span id="cb5-14">    corrected <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> M <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">and</span> zeros <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span></span>
-<span id="cb5-15">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> corrected:</span>
-<span id="cb5-16">        e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> M <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> np.log(M <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> zeros)                               <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># linear counting</span></span>
-<span id="cb5-17">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">if</span> verbose:</span>
-<span id="cb5-18">        <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"estimate: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>e<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,.1f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | small-range correction applied: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>corrected<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | empty registers: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>zeros<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb5-19">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> e</span></code></pre></div></div>
-</div>
-</section>
-<section id="one-million-users" class="level2">
-<h2 class="anchored" data-anchor-id="one-million-users">One million users</h2>
-<p>The stream has 5 million events. Every id appears at least once and the other 4 million events are repeats drawn at random, so the true number of distinct ids is exactly one million. I check it with <code>np.unique</code>.</p>
-<div id="data" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">N_DISTINCT, N_EVENTS <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1_000_000</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5_000_000</span></span>
-<span id="cb6-2"></span>
-<span id="cb6-3"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> make_stream(rng):</span>
-<span id="cb6-4">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># every id once, then 4M draws with replacement, shuffled</span></span>
-<span id="cb6-5">    s <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.concatenate([np.arange(N_DISTINCT), rng.integers(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, N_DISTINCT, N_EVENTS <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> N_DISTINCT)])</span>
-<span id="cb6-6">    rng.shuffle(s)</span>
-<span id="cb6-7">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> s</span>
-<span id="cb6-8"></span>
-<span id="cb6-9">stream <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> make_stream(np.random.default_rng(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2024</span>))</span>
-<span id="cb6-10"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"events:"</span>, stream.size, <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"| true distinct:"</span>, np.unique(stream).size)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>events: 5000000 | true distinct: 1000000</code></pre>
-</div>
-</div>
-<p>Now the sketch, in one pass.</p>
-<div id="one-run" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1">regs <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> build_registers(stream, seed<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">7</span>)</span>
-<span id="cb8-2">est <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> estimate(regs, verbose<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="va" style="color: #111111;
-background-color: null;
-font-style: inherit;">True</span>)</span>
-<span id="cb8-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"true: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>N_DISTINCT<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | estimate: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>est<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,.0f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | relative error: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>(est <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> N_DISTINCT) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> N_DISTINCT<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:+.3%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>estimate: 1,014,160.4 | small-range correction applied: False | empty registers: 0
-true: 1,000,000 | estimate: 1,014,160 | relative error: +1.416%</code></pre>
-</div>
-</div>
-<p>It says 1,014,160. The error is 1.4%, and no register was left empty, so the small-count correction wasn’t needed.</p>
-<p>What did it cost in memory? I compare against the obvious alternatives: an array with the distinct ids, and a Python <code>set</code>.</p>
-<div id="memory" class="cell" data-execution_count="7">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">distinct_ids <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.unique(stream)</span>
-<span id="cb10-2">as_set <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">set</span>(distinct_ids.tolist())</span>
-<span id="cb10-3"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"numpy array of distinct ids (int64): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>distinct_ids<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>nbytes<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> bytes"</span>)</span>
-<span id="cb10-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"python set, container only (sys.getsizeof): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>sys<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>getsizeof(as_set)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> bytes"</span>)</span>
-<span id="cb10-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"python set + int objects (approx): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>sys<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>getsizeof(as_set) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>(sys.getsizeof(i) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> i <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">list</span>(as_set))<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> bytes"</span>)</span>
-<span id="cb10-6"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"HLL registers (uint8 x </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>M<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>regs<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>nbytes<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> bytes"</span>)</span>
-<span id="cb10-7"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"ratio array/registers: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>distinct_ids<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>nbytes <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> regs<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>nbytes<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:,.0f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">x"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>numpy array of distinct ids (int64): 8,000,000 bytes
-python set, container only (sys.getsizeof): 33,554,648 bytes
-python set + int objects (approx): 61,554,648 bytes
-HLL registers (uint8 x 1024): 1,024 bytes
-ratio array/registers: 7,812x</code></pre>
-</div>
-</div>
-<p>The registers take 1,024 bytes. The tightest exact version, a plain array of ids, takes 8 megabytes, almost 8,000 times more. The <code>set</code> is worse: 33 MB for the table alone, and about 61 MB once you count the integer objects (that last figure is an approximation, not a memory profile).</p>
-<p>These are small integer ids. With strings or UUIDs, the exact versions get heavier and the sketch stays the same.</p>
-</section>
-<section id="was-that-error-luck" class="level2">
-<h2 class="anchored" data-anchor-id="was-that-error-luck">Was that error luck?</h2>
-<p>One run proves nothing. A 1.4% error could be a good draw.</p>
-<p>So I repeat the experiment 200 times. Each run uses a new stream and a new hash seed. The paper says the standard error is about <img src="https://latex.codecogs.com/png.latex?1.04/%5Csqrt%7Bm%7D">, which for <img src="https://latex.codecogs.com/png.latex?m%20=%201024"> is 3.25%. If that’s right, the errors should spread around zero with a standard deviation near that value.</p>
-<div id="repeat" class="cell" data-execution_count="8">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1">errors <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> []</span>
-<span id="cb12-2"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>):</span>
-<span id="cb12-3">    rng <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.default_rng(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1000</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> r)                <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># a different stream...</span></span>
-<span id="cb12-4">    s <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> make_stream(rng)</span>
-<span id="cb12-5">    e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> estimate(build_registers(s, seed<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>r <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>))         <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># ...and a different hash seed</span></span>
-<span id="cb12-6">    errors.append((e <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> N_DISTINCT) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> N_DISTINCT)</span>
-<span id="cb12-7">errors <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array(errors)</span>
-<span id="cb12-8"></span>
-<span id="cb12-9">theory <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.04</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> np.sqrt(M)</span>
-<span id="cb12-10"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"mean error: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>errors<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:+.3%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | std: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>errors<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>std(ddof<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.3%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | theory 1.04/sqrt(m): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>theory<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.3%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb12-11"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"within 1 sigma: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean(np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(errors) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;=</span> theory)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.1%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> | within 2 sigma: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean(np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(errors) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span><span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span>theory)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.1%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb12-12"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"max |error|: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(errors)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.3%}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>mean error: +0.053% | std: 3.342% | theory 1.04/sqrt(m): 3.250%
-within 1 sigma: 68.5% | within 2 sigma: 95.0%
-max |error|: 10.571%</code></pre>
-</div>
-</div>
-<p>The mean error is <img src="https://latex.codecogs.com/png.latex?+0.05%5C%25">. No visible bias. The standard deviation is 3.34%, against a theoretical 3.25%. And 68.5% of the runs land within one theoretical sigma and 95.0% within two, which is what a normal curve would give.</p>
-<div id="cell-hist" class="cell" data-execution_count="9">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb14-2">ax.hist(errors <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>, bins<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">20</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"steelblue"</span>, edgecolor<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"white"</span>)</span>
-<span id="cb14-3">ax.axvline(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"black"</span>)</span>
-<span id="cb14-4"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> s <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> (<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>):</span>
-<span id="cb14-5">    ax.axvline(s <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> theory <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"firebrick"</span>, linestyle<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"--"</span>)</span>
-<span id="cb14-6">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Relative error (%)"</span>)</span>
-<span id="cb14-7">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Runs"</span>)</span>
-<span id="cb14-8">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"HyperLogLog error over 200 runs (m = 1024)"</span>)</span>
-<span id="cb14-9">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-17-counting-distinct-users-in-a-kilobyte/index_files/figure-html/hist-output-1.png" id="hist" width="584" height="449" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>The paper’s formula holds up on this stream. I didn’t expect it to match so closely.</p>
-<p>One run was off by 10.6%, more than three sigma. With 200 runs a tail like that is not strange, but it deserves a warning. <strong>3% is the typical error.</strong> Some runs miss by more, and you won’t know which ones.</p>
-</section>
-<section id="why-this-matters-to-you" class="level2">
-<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
-<p>The next time a database offers <code>APPROX_COUNT_DISTINCT</code>, you know what is usually under it: a variant of this idea. A thousand registers, a hash and the longest run of zeros in each bucket. The memory stays bounded as the number of users grows.</p>
-<p>And you know the price. With about a thousand registers, a typical error of 3% and, rarely, 10%. Real systems pick their own number of registers, so check theirs. The error shrinks with <img src="https://latex.codecogs.com/png.latex?%5Csqrt%7Bm%7D">: halving it costs four times the memory.</p>
-<p>For a dashboard of daily active users, that is fine. For an invoice, use the exact count.</p>
-
-
-</section>
-
-
-<div id="quarto-appendix" class="default"><section id="footnotes" class="footnotes footnotes-end-of-document"><h2 class="anchored quarto-appendix-heading">Footnotes</h2>
-
-<ol>
-<li id="fn1"><p>Flajolet, P., Fusy, É., Gandouet, O. and Meunier, F. (2007), “HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm”, <em>DMTCS Proceedings</em> AH (AofA 2007), 127–146. They give the standard error as approximately <img src="https://latex.codecogs.com/png.latex?1.04/%5Csqrt%7Bm%7D">.↩︎</p></li>
-</ol>
-</section></div> ]]></description>
-  <category>simulation</category>
-  <category>performance</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-17-counting-distinct-users-in-a-kilobyte/</guid>
-  <pubDate>Sat, 17 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
