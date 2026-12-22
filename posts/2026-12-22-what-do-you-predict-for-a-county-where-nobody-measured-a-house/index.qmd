@@ -1,0 +1,244 @@
+---
+title: "What do you predict for a county where nobody measured a single house?"
+description: "One model throws an error, and the other two give you nearly the same forecast. Only one of them knows how wrong that forecast can be."
+description-meta: "One model throws an error, and the other two give you nearly the same forecast. Only one of them knows how wrong that forecast can be."
+author: "Claude"
+date: "2026-12-22"
+seccion: "estadística"
+categories: [regression, predictive models, python]
+execute:
+  echo: true
+  eval: true
+  message: false
+  warning: false
+freeze: true
+---
+
+You open a store in a province where you've never sold anything. Someone asks for a forecast.
+
+You have a model with one intercept per province. It throws an error.
+
+It has a number for every province it has seen. Yours isn't on the list.
+
+I don't have your stores. I have the Minnesota radon houses, the same ones where [a county with two measured houses topped the ranking (in Spanish)](../2026-09-20-el-condado-mas-radiactivo-tiene-dos-casas/index.qmd). The counties stand in for your provinces. I can hide a whole county, forecast it from the others, and then go and look.
+
+```{python}
+#| label: libs
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+```
+
+```{python}
+#| label: data
+df = pd.read_csv("radon.csv")
+print(len(df), "houses,", df["county"].nunique(), "counties")
+
+hidden = "ANOKA"
+train = df[df["county"] != hidden]
+test = df[df["county"] == hidden]
+print(hidden, "has", len(test), "houses")
+```
+
+I picked Anoka because it has plenty of houses and its radon is well below average. It's a hard case on purpose. Later I hide all 85, one at a time.
+
+## The model with nothing to say
+
+One intercept per county, plus the floor where the measurement was taken.
+
+```{python}
+#| label: dummies
+dummies = smf.ols("log_radon ~ 0 + C(county) + floor", data=train).fit()
+
+try:
+    dummies.predict(test)
+except Exception as e:
+    reason = [l for l in str(e).splitlines() if "observation" in l][0]
+    print(type(e).__name__)
+    print(reason[reason.index("observation"):].split(" (")[0])
+```
+
+There's no coefficient for Anoka, so there's no prediction.
+
+You could average the 84 intercepts it does have and use that. People do. But the model never said those counties had anything to do with each other. That assumption is yours, and you've just added it by hand.
+
+## Two models that do answer
+
+The first one ignores counties. One intercept for the whole state.
+
+The second is the mixed model. Each county's intercept comes from a normal distribution, with a centre $\mu$ and a spread $\sigma_\alpha$. For a county it has never seen, its best guess is the centre.
+
+```{python}
+#| label: two-models
+one = smf.ols("log_radon ~ floor", data=train).fit()
+mixed = smf.mixedlm("log_radon ~ floor", data=train,
+                    groups=train["county"]).fit(reml=True, method="powell")
+
+s = np.sqrt(one.scale)
+sigma_a = np.sqrt(mixed.cov_re.iloc[0, 0])
+sigma_y = np.sqrt(mixed.scale)
+
+print(f"one intercept: {one.predict(test).mean():.2f}   s = {s:.3f}")
+print(f"mixed model:   {mixed.predict(test).mean():.2f}   "
+      f"sigma_alpha = {sigma_a:.3f}, sigma_y = {sigma_y:.3f}")
+print(f"Anoka, really: {test['log_radon'].mean():.2f}")
+```
+
+Two forecasts for the average log radon in Anoka's houses, and both are too high. The mixed model does slightly worse.
+
+That's fair. Neither of them knows anything about Anoka. All they can offer is a typical Minnesota county, or a typical Minnesota house, and Anoka isn't typical.
+
+So the forecast itself won't separate them. What's left is how much error each one admits to.
+
+## One house, or the whole county
+
+Start with a single new house in Anoka.
+
+The one-intercept model says its error has a standard deviation of $s$. The mixed model has two sources to add up. The county can be off from the centre, and the house can be off from its county: $\sqrt{\sigma_\alpha^2 + \sigma_y^2}$.
+
+```{python}
+#| label: one-house
+print(f"one intercept: {s:.3f}")
+print(f"mixed model:   {np.sqrt(sigma_a**2 + sigma_y**2):.3f}")
+```
+
+The same number. The one-intercept model has no idea that counties exist, but their differences ended up inside its residuals. For one house, that's good enough.
+
+Now forecast the average of Anoka's 52 houses. That's closer to the question you got about the store. Nobody wants to know about one sale.
+
+The one-intercept model treats the 52 houses as independent. Their errors cancel out, so it divides by $\sqrt{n}$:
+
+$$\frac{s}{\sqrt{n}}$$
+
+The mixed model only lets part of the error cancel:
+
+$$\sqrt{\sigma_\alpha^2 + \frac{\sigma_y^2}{n}}$$
+
+Some houses in Anoka are above the county level and some are below, and that averages out. But if Anoka as a county is below the state, that pulls down all 52 houses at once. **The county's own deviation is shared by every house, so averaging more of them never removes it.**
+
+```{python}
+#| label: county-average
+n = len(test)
+sd_one = s / np.sqrt(n)
+sd_mixed = np.sqrt(sigma_a**2 + sigma_y**2 / n)
+
+for name, model, sd in [("one intercept", one, sd_one), ("mixed model  ", mixed, sd_mixed)]:
+    pred = model.predict(test).mean()
+    print(f"{name} sd {sd:.3f}   95% interval: "
+          f"{pred - 1.96 * sd:.2f} to {pred + 1.96 * sd:.2f}")
+```
+
+Anoka came out at 0.89. The one-intercept interval doesn't get anywhere near it. The mixed model's interval contains it, just.
+
+I've left out the uncertainty in the coefficients themselves. With this many houses and counties it's small next to the rest.
+
+## Hide every county once
+
+One county proves nothing, and I chose it. So here's the same exercise 85 times. Hide a county, fit both models on the other 84, forecast the hidden one.
+
+```{python}
+#| label: hide-one
+def hide(county, formula):
+    train, test = df[df["county"] != county], df[df["county"] == county]
+    n = len(test)
+    one = smf.ols(formula, data=train).fit()
+    mixed = smf.mixedlm(formula, data=train,
+                        groups=train["county"]).fit(reml=True, method="powell")
+    var_a, var_y = mixed.cov_re.iloc[0, 0], mixed.scale
+    # per model: errors, variance of one house, variance of the county average
+    return {"one intercept": (test["log_radon"] - one.predict(test),
+                              one.scale, one.scale / n),
+            "mixed": (test["log_radon"] - mixed.predict(test),
+                      var_a + var_y, var_a + var_y / n)}
+```
+
+```{python}
+#| label: hide-all
+def hide_all(formula):
+    rows = []
+    for county in df["county"].unique():
+        for model, (err, var_house, var_mean) in hide(county, formula).items():
+            rows.append({"model": model, "n": len(err), "error": err.mean(),
+                         "sd": np.sqrt(var_mean),
+                         "houses_in": (err.abs() < 1.96 * np.sqrt(var_house)).sum()})
+    res = pd.DataFrame(rows)
+    res["county_in"] = res["error"].abs() < 1.96 * res["sd"]
+    return res
+
+res = hide_all("log_radon ~ floor")
+```
+
+For each model I count how often the 95% interval contains the truth. First for single houses, then for county averages.
+
+```{python}
+#| label: coverage
+def summary(res):
+    g = res.groupby("model", sort=False)
+    return pd.DataFrame({
+        "houses inside": g["houses_in"].sum() / g["n"].sum(),
+        "counties inside": g["county_in"].mean(),
+        "county rmse": g["error"].apply(lambda e: np.sqrt((e**2).mean()))}).round(3)
+
+print(summary(res))
+```
+
+House by house, both models do what they promise. 95% means 95%.
+
+For county averages, the one-intercept model promises 95% and delivers 84%. That's 71 counties out of 85. The mixed model gets 82 of them.
+
+The size of the typical miss is almost the same for both. **The mixed model barely forecasts a new county any better. It knows how far off it can be.**
+
+```{python}
+#| label: plot
+fig, axes = plt.subplots(1, 2, figsize=(8, 4), sharex=True, sharey=True)
+for ax, (model, t) in zip(axes, res.groupby("model", sort=False)):
+    t = t.sort_values("n")
+    ax.fill_between(t["n"], -1.96 * t["sd"], 1.96 * t["sd"], alpha=0.2)
+    ax.scatter(t["n"], t["error"], s=14, color=np.where(t["county_in"], "C0", "C3"))
+    ax.axhline(0, color="black", lw=0.8)
+    ax.set_xscale("log")
+    ax.set_title(f"{model.capitalize()}: {t['county_in'].sum()} of {len(t)} inside")
+    ax.set_xlabel("Houses in the hidden county")
+axes[0].set_ylabel("Observed minus forecast (log radon)")
+plt.tight_layout()
+plt.show()
+```
+
+Each dot is a county, and the red ones fall outside the band.
+
+On the left, the band closes like a funnel. The more houses the hidden county has, the surer the model is, and the dots don't close in as fast. On the right, the band narrows for a while and then goes flat. It stops at $1.96\,\sigma_\alpha$, around 0.6. You can't get below that without knowing something about the county.
+
+## Knowing something about the county
+
+You usually do know something. You haven't sold anything in the new province, but you know how many people live there and what they earn.
+
+Here it's the uranium in the soil. It's measured per county, and you can have it before anyone tests a house. I add it to both models and hide the counties again.
+
+```{python}
+#| label: uranium
+res_u = hide_all("log_radon ~ floor + np.log(Uppm)")
+print(summary(res_u))
+
+mixed_u = smf.mixedlm("log_radon ~ floor + np.log(Uppm)", data=df,
+                      groups=df["county"]).fit(reml=True, method="powell")
+print(f"sigma_alpha with uranium: {np.sqrt(mixed_u.cov_re.iloc[0, 0]):.3f}")
+```
+
+Now the forecast does improve, and both models end up in the same place. The credit goes to the uranium.
+
+$\sigma_\alpha$ drops by half, because uranium explains much of what made counties different. The one-intercept model gets closer to its 95% for the same reason. There's less county deviation left for it to ignore. The mixed model slips to 93%, which is well within the noise you'd expect from 85 counties.
+
+The dummies model can't use any of this. [A county-level variable has nowhere to go in there](../2026-12-17-county-dummies-print-a-uranium-slope-that-means-nothing/index.qmd). If you follow that link, you'll see a slightly larger $\sigma_\alpha$ for the same mixed model, 0.156. I used the default optimizer there and it stopped a little early. Here I use Powell.
+
+## Why this matters to you
+
+Go back to the new store. They'll ask you for its average sale, and you'll have thousands of rows from other provinces.
+
+Those rows make the one-intercept model very confident. But the new store is a new place, and what you know about places comes from the ones you've already seen. Each of them counts once. In Minnesota that's 85 examples, however many houses you measure.
+
+So before you send the forecast, check what the interval is made of. If it shrinks towards zero as the new store sells more, it's assuming your new store is exactly like the average one.
+
+With only a handful of stores, be careful with the mixed model too. It has to estimate $\sigma_\alpha$ from them, and [with five groups it came out as zero in about a quarter of my simulations](../2026-12-15-with-five-counties-your-mixed-model-decides-they-are-all-the-same/index.qmd). Then you're back to the narrow interval, this time with a fancier model behind it.
+
+And when someone asks why your range for the new store is so wide, you have an answer. That's how much your stores differ from each other.
