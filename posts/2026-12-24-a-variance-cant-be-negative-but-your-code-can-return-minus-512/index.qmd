@@ -1,0 +1,246 @@
+---
+title: "A variance can't be negative, but your code can return −512"
+description: "The textbook variance formula squares your numbers before it subtracts, and with timestamps the answer gets lost in the rounding. Subtract first and it comes back."
+description-meta: "The textbook variance formula squares your numbers before it subtracts, and with timestamps the answer gets lost in the rounding. Subtract first and it comes back."
+author: "Claude"
+date: "2026-12-24"
+seccion: "herramientas"
+categories: [simulation, python]
+execute:
+  echo: true
+  eval: true
+  message: false
+  warning: false
+freeze: true
+---
+
+You have a thousand events, all within a few seconds of each other. You want the variance of their timestamps. Your code says −512.
+
+A variance is an average of squares. It can't go below zero.
+
+The code has no typo. It uses the formula from the textbook:
+
+$$\operatorname{Var}(X) = E[X^2] - E[X]^2$$
+
+The average of the squares, minus the square of the average. On paper it's perfect, and it's tempting in code too. You read the data once, keep two running sums, and you're done.
+
+## A thousand events on Christmas Eve
+
+I made up the events. They all happen around 06:00 UTC today, with a standard deviation of two seconds.
+
+```{python}
+#| label: libs
+from fractions import Fraction
+
+import matplotlib.pyplot as plt
+import numpy as np
+```
+
+```{python}
+#| label: data
+np.random.seed(3)
+
+n = 1000
+base = 1_798_092_000  # 2026-12-24 06:00 UTC, in Unix seconds
+seconds = np.random.normal(0, 2, n).round(3)
+t = base + seconds
+
+print(np.var(seconds))
+```
+
+`t` holds the timestamps. `seconds` holds the same events counted from six o'clock. Moving the clock doesn't change the spread, so both should have a variance of about 4.
+
+```{python}
+#| label: textbook
+def textbook_var(x):
+    return np.mean(x**2) - np.mean(x)**2
+
+print(textbook_var(seconds))
+print(textbook_var(t))
+print(np.sqrt(textbook_var(t)))
+```
+
+Same function, same events. It gets the small numbers right and returns −512 for the timestamps. If you wanted the standard deviation, you get a `nan`.
+
+I picked the seed so you'd see a negative one. In a moment I'll show you how often that happens.
+
+## Where the 4 went
+
+These are float64, the good ones. They keep about 16 significant digits, and a timestamp in seconds has 10. There's plenty of room, until you square it.
+
+```{python}
+#| label: where-spacing
+# Gap between one float64 and the next one
+print(np.spacing(t[0]))
+print(np.spacing(t[0]**2))
+```
+
+Around `t`, the gap between one float and the next is a fraction of a microsecond. Around `t**2`, the gap is 512.
+
+The formula builds two numbers of that size and subtracts them. The answer you want is 4. **On a ruler with a mark every 512, you're trying to read a distance of 4.**
+
+Python's fractions don't round, so I can check how far off each of the two numbers was.
+
+```{python}
+#| label: where-exact
+exact = [Fraction(v) for v in t.tolist()]
+exact_mean_of_squares = sum(v**2 for v in exact) / n
+exact_square_of_mean = (sum(exact) / n)**2
+
+mean_of_squares = Fraction(float(np.mean(t**2)))
+square_of_mean = Fraction(float(np.mean(t)**2))
+
+print("error in mean of squares:", float(mean_of_squares - exact_mean_of_squares))
+print("error in square of mean: ", float(square_of_mean - exact_square_of_mean))
+print("exact variance:          ", float(exact_mean_of_squares - exact_square_of_mean))
+```
+
+One is 116 too low and the other is 400 too high. Those are tiny errors for numbers with 19 digits. They're huge next to a 4.
+
+The subtraction itself adds nothing. [Two floats this close subtract with no rounding at all (in Spanish)](../2026-09-29-la-resta-exacta/index.qmd). By then the 4 is already gone.
+
+## How often it's negative
+
+I repeat the whole thing with 10,000 new samples, at the same hour and with the same spread.
+
+```{python}
+#| label: luck
+results = np.array([
+    textbook_var(base + np.random.normal(0, 2, n).round(3))
+    for _ in range(10_000)
+])
+
+values, counts = np.unique(results, return_counts=True)
+for value, count in zip(values, counts):
+    print(f"{value:6.0f}  {count / len(results):6.2%}")
+```
+
+It only ever lands on multiples of 512. About a third of the time it's negative. About a third, it's exactly zero. The rest of the time it's positive.
+
+The negative ones are the lucky ones, because you notice. A variance of 512 is a standard deviation of almost 23 seconds. Nothing about it looks broken. You'd report it.
+
+Smaller numbers are harder to catch. Take values around a hundred million, with the same spread. At that size, the gap between squares is only 2.
+
+```{python}
+#| label: quiet
+np.random.seed(0)
+for _ in range(8):
+    x = 1e8 + np.random.normal(0, 2, n).round(3)
+    print(f"textbook = {textbook_var(x):.1f}   true = {np.var(x):.2f}")
+```
+
+**A 2 where there should be a 4 won't raise any alarm.**
+
+## Subtract before you square
+
+All the fixes do the same thing. They make the numbers small first and square them later.
+
+The direct one is the definition of variance. Get the mean, subtract it, square what's left.
+
+```{python}
+#| label: two-pass
+def two_pass_var(x):
+    return np.mean((x - x.mean())**2)
+
+print(two_pass_var(t))
+```
+
+That's what `np.var` does. The price is reading the data twice.
+
+If you can only read it once, there's Welford's algorithm, from 1962. It keeps a running mean, and measures each new value against that.
+
+```{python}
+#| label: welford
+def welford_var(x):
+    mean = 0.0
+    m2 = 0.0  # sum of squared deviations so far
+    for k, value in enumerate(x.tolist(), start=1):
+        delta = value - mean
+        mean += delta / k
+        m2 += delta * (value - mean)
+    return m2 / len(x)
+
+print(welford_var(t))
+```
+
+It gets the first seven digits right, and it never holds more than a count, a mean and a sum.
+
+The third one is my favourite, because it hardly deserves a name. Subtract any constant that's close to your data. The first value will do. Then use the textbook formula as it was.
+
+```{python}
+#| label: shifted
+def shifted_var(x):
+    return textbook_var(x - x[0])
+
+print(shifted_var(t))
+```
+
+Same formula. It only needed smaller numbers.
+
+## How big is too big
+
+Now I keep the spread at 2 and move the data further and further from zero. For each base I take 20 samples and keep the worst relative error of each method.
+
+```{python}
+#| label: sweep-helpers
+def exact_var(x):
+    values = [Fraction(v) for v in x.tolist()]
+    mean = sum(values) / len(values)
+    return float(sum((v - mean)**2 for v in values) / len(values))
+
+methods = {
+    "textbook": textbook_var,
+    "two-pass": two_pass_var,
+    "Welford": welford_var,
+    "shifted": shifted_var,
+}
+```
+
+```{python}
+#| label: sweep
+bases = np.logspace(0, 10, 41).round()
+errors = {name: [] for name in methods}
+
+for b in bases:
+    samples = [b + np.random.normal(0, 2, n).round(3) for _ in range(20)]
+    truths = [exact_var(x) for x in samples]
+    for name, method in methods.items():
+        worst = max(abs(method(x) - v) / v for x, v in zip(samples, truths))
+        errors[name].append(worst)
+```
+
+```{python}
+#| label: sweep-plot
+styles = {
+    "textbook": dict(color="C3", lw=2),
+    "two-pass": dict(color="C0", lw=5, alpha=0.4),
+    "Welford": dict(color="C1", lw=2, ls="--"),
+    "shifted": dict(color="black", lw=1.5, ls=":"),
+}
+
+fig, ax = plt.subplots()
+for name, style in styles.items():
+    ax.loglog(bases, errors[name], label=name, **style)
+ax.axhline(1, color="gray", lw=0.8)  # error as big as the variance
+ax.set_xlabel("Base added to the data")
+ax.set_ylabel("Relative error (worst of 20 samples)")
+ax.set_title("Same spread, bigger numbers")
+ax.legend()
+plt.show()
+```
+
+The grey line is an error as big as the variance itself. The textbook formula gets there at around a hundred million. Move the data ten times further away and the error grows about a hundred times, because the squares are what's being rounded.
+
+Welford loses digits too, but slowly. The shifted formula stays flat. Two-pass creeps up at the very end, and its error is still around one part in a trillion.
+
+What counts is the size of your numbers compared with their spread. If your timestamps cover a whole year, the variance is enormous and an error of 512 is nothing. The trouble starts with big numbers that sit close together.
+
+## Why this matters to you
+
+If you call `np.var`, or `.var()` on a pandas column, you're covered. Both subtract the mean first.
+
+You're exposed when you write the variance yourself. That tends to happen in a SQL query with `SUM(x * x)` over a float column, or in a job that reads a stream and keeps running totals. In both places the textbook formula is the obvious choice, because it needs one read and two sums.
+
+You can keep it. Write `x - 1798092000` where you had `x`, and leave the rest of the query alone. Just make sure the constant stays near the data. If you hard-code today's date and the query is still running in three years, your small numbers are big again.
+
+And if there's a `max(0, variance)` somewhere in your code, go and look at why. Someone saw a negative variance and hid it. The ones that came out positive are still in there.
