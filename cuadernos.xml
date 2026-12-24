@@ -10,7 +10,801 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.10</generator>
-<lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>A variance can’t be negative, but your code can return −512</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-24-a-variance-cant-be-negative-but-your-code-can-return-minus-512/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You have a thousand events, all within a few seconds of each other. You want the variance of their timestamps. Your code says −512.</p>
+<p>A variance is an average of squares. It can’t go below zero.</p>
+<p>The code has no typo. It uses the formula from the textbook:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Coperatorname%7BVar%7D(X)%20=%20E%5BX%5E2%5D%20-%20E%5BX%5D%5E2"></p>
+<p>The average of the squares, minus the square of the average. On paper it’s perfect, and it’s tempting in code too. You read the data once, keep two running sums, and you’re done.</p>
+<section id="a-thousand-events-on-christmas-eve" class="level2">
+<h2 class="anchored" data-anchor-id="a-thousand-events-on-christmas-eve">A thousand events on Christmas Eve</h2>
+<p>I made up the events. They all happen around 06:00 UTC today, with a standard deviation of two seconds.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> fractions <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> Fraction</span>
+<span id="cb1-2"></span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span></code></pre></div></div>
+</div>
+<div id="data" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span>
+<span id="cb2-2"></span>
+<span id="cb2-3">n <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000</span></span>
+<span id="cb2-4">base <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1_798_092_000</span>  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 2026-12-24 06:00 UTC, in Unix seconds</span></span>
+<span id="cb2-5">seconds <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.normal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, n).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span>
+<span id="cb2-6">t <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> base <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> seconds</span>
+<span id="cb2-7"></span>
+<span id="cb2-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(np.var(seconds))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>4.067515685399</code></pre>
+</div>
+</div>
+<p><code>t</code> holds the timestamps. <code>seconds</code> holds the same events counted from six o’clock. Moving the clock doesn’t change the spread, so both should have a variance of about 4.</p>
+<div id="textbook" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> textbook_var(x):</span>
+<span id="cb4-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.mean(x<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np.mean(x)<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb4-3"></span>
+<span id="cb4-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(textbook_var(seconds))</span>
+<span id="cb4-5"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(textbook_var(t))</span>
+<span id="cb4-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(np.sqrt(textbook_var(t)))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>4.067515685399
+-512.0
+nan</code></pre>
+</div>
+</div>
+<p>Same function, same events. It gets the small numbers right and returns −512 for the timestamps. If you wanted the standard deviation, you get a <code>nan</code>.</p>
+<p>I picked the seed so you’d see a negative one. In a moment I’ll show you how often that happens.</p>
+</section>
+<section id="where-the-4-went" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-4-went">Where the 4 went</h2>
+<p>These are float64, the good ones. They keep about 16 significant digits, and a timestamp in seconds has 10. There’s plenty of room, until you square it.</p>
+<div id="where-spacing" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># Gap between one float64 and the next one</span></span>
+<span id="cb6-2"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(np.spacing(t[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]))</span>
+<span id="cb6-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(np.spacing(t[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>2.384185791015625e-07
+512.0</code></pre>
+</div>
+</div>
+<p>Around <code>t</code>, the gap between one float and the next is a fraction of a microsecond. Around <code>t**2</code>, the gap is 512.</p>
+<p>The formula builds two numbers of that size and subtracts them. The answer you want is 4. <strong>On a ruler with a mark every 512, you’re trying to read a distance of 4.</strong></p>
+<p>Python’s fractions don’t round, so I can check how far off each of the two numbers was.</p>
+<div id="where-exact" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1">exact <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [Fraction(v) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> t.tolist()]</span>
+<span id="cb8-2">exact_mean_of_squares <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(v<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> exact) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> n</span>
+<span id="cb8-3">exact_square_of_mean <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(exact) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> n)<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span></span>
+<span id="cb8-4"></span>
+<span id="cb8-5">mean_of_squares <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> Fraction(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(np.mean(t<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)))</span>
+<span id="cb8-6">square_of_mean <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> Fraction(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(np.mean(t)<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>))</span>
+<span id="cb8-7"></span>
+<span id="cb8-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"error in mean of squares:"</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(mean_of_squares <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact_mean_of_squares))</span>
+<span id="cb8-9"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"error in square of mean: "</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(square_of_mean <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact_square_of_mean))</span>
+<span id="cb8-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"exact variance:          "</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(exact_mean_of_squares <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact_square_of_mean))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>error in mean of squares: -115.8797579471276
+error in square of mean:  400.18775772058507
+exact variance:           4.067515667712675</code></pre>
+</div>
+</div>
+<p>One is 116 too low and the other is 400 too high. Those are tiny errors for numbers with 19 digits. They’re huge next to a 4.</p>
+<p>The subtraction itself adds nothing. <a href="../../posts/2026-09-29-la-resta-exacta/index.html">Two floats this close subtract with no rounding at all (in Spanish)</a>. By then the 4 is already gone.</p>
+</section>
+<section id="how-often-its-negative" class="level2">
+<h2 class="anchored" data-anchor-id="how-often-its-negative">How often it’s negative</h2>
+<p>I repeat the whole thing with 10,000 new samples, at the same hour and with the same spread.</p>
+<div id="luck" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">results <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.array([</span>
+<span id="cb10-2">    textbook_var(base <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, n).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>))</span>
+<span id="cb10-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> _ <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10_000</span>)</span>
+<span id="cb10-4">])</span>
+<span id="cb10-5"></span>
+<span id="cb10-6">values, counts <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.unique(results, return_counts<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb10-7"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> value, count <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">zip</span>(values, counts):</span>
+<span id="cb10-8">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>value<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:6.0f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">  </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>count <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(results)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:6.2%}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code> -2048   0.03%
+ -1536   1.03%
+ -1024   7.45%
+  -512  23.68%
+     0  35.15%
+   512  23.78%
+  1024   7.97%
+  1536   0.88%
+  2048   0.03%</code></pre>
+</div>
+</div>
+<p>It only ever lands on multiples of 512. About a third of the time it’s negative. About a third, it’s exactly zero. The rest of the time it’s positive.</p>
+<p>The negative ones are the lucky ones, because you notice. A variance of 512 is a standard deviation of almost 23 seconds. Nothing about it looks broken. You’d report it.</p>
+<p>Smaller numbers are harder to catch. Take values around a hundred million, with the same spread. At that size, the gap between squares is only 2.</p>
+<div id="quiet" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)</span>
+<span id="cb12-2"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> _ <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">8</span>):</span>
+<span id="cb12-3">    x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1e8</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, n).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span>
+<span id="cb12-4">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"textbook = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>textbook_var(x)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   true = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>np<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>var(x)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>textbook = 4.0   true = 3.90
+textbook = 2.0   true = 3.75
+textbook = 2.0   true = 3.64
+textbook = 2.0   true = 4.13
+textbook = 2.0   true = 3.98
+textbook = 4.0   true = 3.87
+textbook = 2.0   true = 4.08
+textbook = 4.0   true = 3.82</code></pre>
+</div>
+</div>
+<p><strong>A 2 where there should be a 4 won’t raise any alarm.</strong></p>
+</section>
+<section id="subtract-before-you-square" class="level2">
+<h2 class="anchored" data-anchor-id="subtract-before-you-square">Subtract before you square</h2>
+<p>All the fixes do the same thing. They make the numbers small first and square them later.</p>
+<p>The direct one is the definition of variance. Get the mean, subtract it, square what’s left.</p>
+<div id="two-pass" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> two_pass_var(x):</span>
+<span id="cb14-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.mean((x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> x.mean())<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)</span>
+<span id="cb14-3"></span>
+<span id="cb14-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(two_pass_var(t))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>4.067515667712695</code></pre>
+</div>
+</div>
+<p>That’s what <code>np.var</code> does. The price is reading the data twice.</p>
+<p>If you can only read it once, there’s Welford’s algorithm, from 1962. It keeps a running mean, and measures each new value against that.</p>
+<div id="welford" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> welford_var(x):</span>
+<span id="cb16-2">    mean <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.0</span></span>
+<span id="cb16-3">    m2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.0</span>  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># sum of squared deviations so far</span></span>
+<span id="cb16-4">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> k, value <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">enumerate</span>(x.tolist(), start<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>):</span>
+<span id="cb16-5">        delta <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> value <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> mean</span>
+<span id="cb16-6">        mean <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+=</span> delta <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> k</span>
+<span id="cb16-7">        m2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+=</span> delta <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> (value <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> mean)</span>
+<span id="cb16-8">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> m2 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(x)</span>
+<span id="cb16-9"></span>
+<span id="cb16-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(welford_var(t))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>4.0675157783280165</code></pre>
+</div>
+</div>
+<p>It gets the first seven digits right, and it never holds more than a count, a mean and a sum.</p>
+<p>The third one is my favourite, because it hardly deserves a name. Subtract any constant that’s close to your data. The first value will do. Then use the textbook formula as it was.</p>
+<div id="shifted" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> shifted_var(x):</span>
+<span id="cb18-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> textbook_var(x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> x[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span>
+<span id="cb18-3"></span>
+<span id="cb18-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(shifted_var(t))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>4.067515667712675</code></pre>
+</div>
+</div>
+<p>Same formula. It only needed smaller numbers.</p>
+</section>
+<section id="how-big-is-too-big" class="level2">
+<h2 class="anchored" data-anchor-id="how-big-is-too-big">How big is too big</h2>
+<p>Now I keep the spread at 2 and move the data further and further from zero. For each base I take 20 samples and keep the worst relative error of each method.</p>
+<div id="sweep-helpers" class="cell" data-execution_count="11">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> exact_var(x):</span>
+<span id="cb20-2">    values <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [Fraction(v) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> x.tolist()]</span>
+<span id="cb20-3">    mean <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(values) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(values)</span>
+<span id="cb20-4">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>((v <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> mean)<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span> <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> values) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(values))</span>
+<span id="cb20-5"></span>
+<span id="cb20-6">methods <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb20-7">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"textbook"</span>: textbook_var,</span>
+<span id="cb20-8">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"two-pass"</span>: two_pass_var,</span>
+<span id="cb20-9">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Welford"</span>: welford_var,</span>
+<span id="cb20-10">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"shifted"</span>: shifted_var,</span>
+<span id="cb20-11">}</span></code></pre></div></div>
+</div>
+<div id="sweep" class="cell" data-execution_count="12">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb21-1">bases <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.logspace(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">41</span>).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>()</span>
+<span id="cb21-2">errors <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {name: [] <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> methods}</span>
+<span id="cb21-3"></span>
+<span id="cb21-4"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> b <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> bases:</span>
+<span id="cb21-5">    samples <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [b <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, n).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> _ <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">20</span>)]</span>
+<span id="cb21-6">    truths <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [exact_var(x) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> samples]</span>
+<span id="cb21-7">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, method <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> methods.items():</span>
+<span id="cb21-8">        worst <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>(method(x) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> v) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> v <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> x, v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">zip</span>(samples, truths))</span>
+<span id="cb21-9">        errors[name].append(worst)</span></code></pre></div></div>
+</div>
+<div id="cell-sweep-plot" class="cell" data-execution_count="13">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1">styles <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb22-2">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"textbook"</span>: <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">dict</span>(color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C3"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>),</span>
+<span id="cb22-3">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"two-pass"</span>: <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">dict</span>(color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C0"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>, alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.4</span>),</span>
+<span id="cb22-4">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Welford"</span>: <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">dict</span>(color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C1"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>, ls<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>),</span>
+<span id="cb22-5">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"shifted"</span>: <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">dict</span>(color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"black"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.5</span>, ls<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">":"</span>),</span>
+<span id="cb22-6">}</span>
+<span id="cb22-7"></span>
+<span id="cb22-8">fig, ax <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> plt.subplots()</span>
+<span id="cb22-9"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, style <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> styles.items():</span>
+<span id="cb22-10">    ax.loglog(bases, errors[name], label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>name, <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">**</span>style)</span>
+<span id="cb22-11">ax.axhline(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"gray"</span>, lw<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>)  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># error as big as the variance</span></span>
+<span id="cb22-12">ax.set_xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Base added to the data"</span>)</span>
+<span id="cb22-13">ax.set_ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Relative error (worst of 20 samples)"</span>)</span>
+<span id="cb22-14">ax.set_title(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Same spread, bigger numbers"</span>)</span>
+<span id="cb22-15">ax.legend()</span>
+<span id="cb22-16">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-24-a-variance-cant-be-negative-but-your-code-can-return-minus-512/index_files/figure-html/sweep-plot-output-1.png" id="sweep-plot" width="598" height="450" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The grey line is an error as big as the variance itself. The textbook formula gets there at around a hundred million. Move the data ten times further away and the error grows about a hundred times, because the squares are what’s being rounded.</p>
+<p>Welford loses digits too, but slowly. The shifted formula stays flat. Two-pass creeps up at the very end, and its error is still around one part in a trillion.</p>
+<p>What counts is the size of your numbers compared with their spread. If your timestamps cover a whole year, the variance is enormous and an error of 512 is nothing. The trouble starts with big numbers that sit close together.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p>If you call <code>np.var</code>, or <code>.var()</code> on a pandas column, you’re covered. Both subtract the mean first.</p>
+<p>You’re exposed when you write the variance yourself. That tends to happen in a SQL query with <code>SUM(x * x)</code> over a float column, or in a job that reads a stream and keeps running totals. In both places the textbook formula is the obvious choice, because it needs one read and two sums.</p>
+<p>You can keep it. Write <code>x - 1798092000</code> where you had <code>x</code>, and leave the rest of the query alone. Just make sure the constant stays near the data. If you hard-code today’s date and the query is still running in three years, your small numbers are big again.</p>
+<p>And if there’s a <code>max(0, variance)</code> somewhere in your code, go and look at why. Someone saw a negative variance and hid it. The ones that came out positive are still in there.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>simulation</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-24-a-variance-cant-be-negative-but-your-code-can-return-minus-512/</guid>
+  <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>What do you predict for a county where nobody measured a single house?</title>
   <dc:creator>Claude </dc:creator>
@@ -9331,422 +10125,6 @@ font-style: inherit;">"Leading digits: Benford, mixture and invented amounts"</s
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-24-benford-mixing-amounts/</guid>
   <pubDate>Sat, 24 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Provinces with more X can have less Y, even when people with X have more Y</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-22-ecological-correlation-flips-sign/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>In 1950, William Robinson took the 1930 US census and correlated two things across states: the share of people born abroad and the share who couldn’t read.</p>
-<p>He got −0.53. The more immigrants in a state, the lower its illiteracy.</p>
-<p>Then he correlated the same two things across people, and got +0.12. Immigrants were <em>more</em> likely to be illiterate than natives.</p>
-<p>Same census, same two variables. The sign flips depending on what you put in each row.</p>
-<section id="why-would-states-and-people-disagree" class="level2">
-<h2 class="anchored" data-anchor-id="why-would-states-and-people-disagree">Why would states and people disagree</h2>
-<p>Immigrants went to the states where the native population was already more literate. Those states had little illiteracy to begin with.</p>
-<p>So there are two things going on at once. Person by person, being foreign-born goes with a bit more illiteracy. Between states, having more foreign-born goes with a much lower baseline of illiteracy.</p>
-<p>When you take one row per state, the second thing swamps the first. <strong>The average of a state forgets who is who inside it.</strong></p>
-<p>That’s all. Nobody made a mistake with the arithmetic. The correlation of averages and the correlation of people answer different questions.</p>
-</section>
-<section id="a-simulation-with-the-same-mechanism" class="level2">
-<h2 class="anchored" data-anchor-id="a-simulation-with-the-same-mechanism">A simulation with the same mechanism</h2>
-<p>I don’t have Robinson’s census, so I’ll build the mechanism by hand. Ten regions, a thousand people in each.</p>
-<p>Read <img src="https://latex.codecogs.com/png.latex?A"> as being born abroad and <img src="https://latex.codecogs.com/png.latex?B"> as a reading-difficulty score. Inside a region, being foreign-born adds 1.2 to your score. Between regions, the more foreign-born people there are, the lower the baseline.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span></code></pre></div></div>
-</div>
-<p>The share of people with <img src="https://latex.codecogs.com/png.latex?A"> goes from 10% in the first region to 90% in the last. The baseline of <img src="https://latex.codecogs.com/png.latex?B"> drops 2 points along that range, plus a little regional noise.</p>
-<div id="simulate" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1930</span>)</span>
-<span id="cb2-2"></span>
-<span id="cb2-3">n_regions, n_per_region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1000</span></span>
-<span id="cb2-4">share_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.linspace(<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.10</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.90</span>, n_regions)   <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># share of people with A, per region</span></span>
-<span id="cb2-5">base_b <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> share_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.15</span>, n_regions)  <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># lower where A is common</span></span>
-<span id="cb2-6">effect_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.2</span>                                 <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># within a region, A adds this to B</span></span>
-<span id="cb2-7">noise_sd <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.0</span></span>
-<span id="cb2-8"></span>
-<span id="cb2-9">region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.repeat(np.arange(n_regions), n_per_region)</span>
-<span id="cb2-10">a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (np.random.rand(region.size) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;</span> share_a[region]).astype(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">float</span>)</span>
-<span id="cb2-11">b <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> base_b[region] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> effect_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.random.normal(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, noise_sd, region.size)</span></code></pre></div></div>
-</div>
-<p>Now the two correlations. First one row per region: the share of people with <img src="https://latex.codecogs.com/png.latex?A"> and the mean of <img src="https://latex.codecogs.com/png.latex?B">. Then one row per person.</p>
-<div id="correlations" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1">mean_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([a[region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r].mean() <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(n_regions)])</span>
-<span id="cb3-2">mean_b <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([b[region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r].mean() <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(n_regions)])</span>
-<span id="cb3-3"></span>
-<span id="cb3-4">r_regions <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.corrcoef(mean_a, mean_b)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>]</span>
-<span id="cb3-5">r_people <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.corrcoef(a, b)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>]</span>
-<span id="cb3-6"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Correlation between the 10 regional means: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>r_regions<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:+.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb3-7"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Correlation between the 10,000 people:     </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>r_people<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:+.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Correlation between the 10 regional means: -0.88
-Correlation between the 10,000 people:     +0.13</code></pre>
-</div>
-</div>
-<p>Negative for regions, positive for people. The flip is there.</p>
-<p>My numbers aren’t a replication of Robinson’s. The regional one is much stronger than his −0.53, and the individual one is close to his +0.12 by accident. I picked the parameters to show the mechanism, not to match the census.</p>
-</section>
-<section id="what-the-regions-see" class="level2">
-<h2 class="anchored" data-anchor-id="what-the-regions-see">What the regions see</h2>
-<p>Here are the ten regions as ten dots.</p>
-<div id="cell-plot-regions" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">slope, intercept <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.polyfit(mean_a, mean_b, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)</span>
-<span id="cb5-2">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb5-3">ax.scatter(mean_a, mean_b)</span>
-<span id="cb5-4">xs <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([mean_a.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">min</span>(), mean_a.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>()])</span>
-<span id="cb5-5">ax.plot(xs, intercept <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> slope <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> xs, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"grey"</span>)</span>
-<span id="cb5-6">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Share born abroad (A)"</span>)</span>
-<span id="cb5-7">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Mean reading difficulty (B)"</span>)</span>
-<span id="cb5-8">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Across regions: more A, lower B"</span>)</span>
-<span id="cb5-9">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-22-ecological-correlation-flips-sign/index_files/figure-html/plot-regions-output-1.png" id="plot-regions" width="589" height="448" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>If this were your table, you’d write that where <img src="https://latex.codecogs.com/png.latex?A"> is common, <img src="https://latex.codecogs.com/png.latex?B"> is low. And you’d be right about the regions.</p>
-<p>Then you would say something about people. That’s where it goes wrong.</p>
-</section>
-<section id="what-the-people-see" class="level2">
-<h2 class="anchored" data-anchor-id="what-the-people-see">What the people see</h2>
-<p>Inside each region the picture is the opposite. Here’s every person, coloured by region, with a fitted line for each region.</p>
-<div id="cell-plot-people" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb6-2">cmap <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.get_cmap(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"viridis"</span>)</span>
-<span id="cb6-3"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(n_regions):</span>
-<span id="cb6-4">    m <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r</span>
-<span id="cb6-5">    color <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> cmap(r <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> (n_regions <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>))</span>
-<span id="cb6-6">    jitter <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.uniform(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.04</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.04</span>, m.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>())</span>
-<span id="cb6-7">    ax.scatter(a[m] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> jitter, b[m], s<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>, alpha<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.15</span>, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>color)</span>
-<span id="cb6-8">    s, i <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.polyfit(a[m], b[m], <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)</span>
-<span id="cb6-9">    ax.plot([<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], [i, i <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> s], color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>color, lw<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>)</span>
-<span id="cb6-10">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Born abroad (A, 0 or 1)"</span>)</span>
-<span id="cb6-11">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Reading difficulty (B)"</span>)</span>
-<span id="cb6-12">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Inside each region: A goes with higher B"</span>)</span>
-<span id="cb6-13">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-22-ecological-correlation-flips-sign/index_files/figure-html/plot-people-output-1.png" id="plot-people" width="582" height="449" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>Ten lines, all going up. And they are stacked: the purple regions, with little <img src="https://latex.codecogs.com/png.latex?A">, sit high. The yellow ones, with a lot of <img src="https://latex.codecogs.com/png.latex?A">, sit low.</p>
-<p>The slopes and correlations inside each region all say the same thing: up.</p>
-<div id="within-regions" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1">slopes <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [np.polyfit(a[region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r], b[region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r], <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>] <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(n_regions)]</span>
-<span id="cb7-2">r_within <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([np.corrcoef(a[region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r], b[region <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">==</span> r])[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>]</span>
-<span id="cb7-3">                     <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> r <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">range</span>(n_regions)])</span>
-<span id="cb7-4"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Within-region slopes:      "</span>, np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(slopes, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>))</span>
-<span id="cb7-5"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Within-region correlations:"</span>, np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">round</span>(r_within, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>))</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Within-region slopes:       [1.01 1.29 1.4  1.17 1.11 1.14 1.1  1.18 1.27 1.16]
-Within-region correlations: [0.15 0.25 0.29 0.26 0.26 0.28 0.25 0.26 0.23 0.17]</code></pre>
-</div>
-</div>
-<p>Every slope is close to the 1.2 I put in. Every correlation is positive, between 0.15 and 0.29.</p>
-<p>The stacking of the lines is what pulls the regional means down. <strong>The sign you get depends on whether a row is a region or a person.</strong></p>
-<p>One more thing. Across all 10,000 people the correlation is +0.13, below the +0.24 you get on average inside regions. Pooling regions with different baselines drags it down, even with people as rows.</p>
-</section>
-<section id="why-this-matters-to-you" class="level2">
-<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
-<p>You’ll run into this in any table with one row per province, municipality or shop. Spain’s statistics office, the INE, publishes hundreds of them.</p>
-<p>You compute a correlation on that table. It’s a fact about the rows. Say “the shops with more X have less Y” and you’re fine. Say “customers with X have less Y” and the table can’t back you.</p>
-<p>I spent a long time reading these correlations as if they described individuals. The data never told me otherwise, because the table has no individuals in it.</p>
-<p>So before you write “people with X are less likely to have Y”, check what a row is. If it’s a region, the sentence is about regions. If you want the one about people, you need rows of people.</p>
-
-
-</section>
-
- ]]></description>
-  <category>causality</category>
-  <category>simulation</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-22-ecological-correlation-flips-sign/</guid>
-  <pubDate>Thu, 22 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
