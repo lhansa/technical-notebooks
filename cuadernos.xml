@@ -10,7 +10,67 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.10</generator>
-<lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Sat, 26 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>One campaign is significant and the other isn’t, and the difference between them is not</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-26-one-campaign-is-significant-the-other-isnt-the-difference-is-not/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You run the same campaign on mobile and on desktop. The mobile lift is significant, with <img src="https://latex.codecogs.com/png.latex?p%20=%200.012">. The desktop one isn’t, with <img src="https://latex.codecogs.com/png.latex?p%20=%200.32">.</p>
+<p>Someone writes “it works on mobile, not on desktop” in the report. By Friday the desktop budget is gone.</p>
+<p>Nobody tested whether mobile did better than desktop.</p>
+<section id="the-test-nobody-ran" class="level2">
+<h2 class="anchored" data-anchor-id="the-test-nobody-ran">The test nobody ran</h2>
+<p>Here are the numbers behind those p-values.</p>
+<p>Mobile: a lift of 2.5 points, with a standard error of 1. Desktop: a lift of 1 point, also with a standard error of 1.</p>
+<p>Each p-value answers a question about one campaign: could this lift be noise around zero? For mobile, that’s hard to believe. For desktop, it’s easy.</p>
+<p>The budget depends on a third question. Is the mobile lift bigger than the desktop lift? That one is about the gap, and the gap is 1.5 points.</p>
+<p>The gap has its own standard error. Both lifts are noisy, and subtracting them doesn’t cancel the noise. Mobile can be off, desktop can be off, and the gap collects both errors. Assume the two tests share no people, control groups included. Then the errors are independent and their variances add up:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Csqrt%7B1%5E2%20+%201%5E2%7D%20%5Capprox%201.41"></p>
+<p>So the gap is 1.5 points with a standard error of 1.41. That’s <img src="https://latex.codecogs.com/png.latex?z%20=%201.06"> and <img src="https://latex.codecogs.com/png.latex?p%20=%200.29">.</p>
+<p><strong>The gap between mobile and desktop is about as convincing as the desktop lift you just threw away.</strong></p>
+<p>Andrew Gelman and Hal Stern wrote a paper about this in 2006, and put the whole argument in the title: “The difference between ‘significant’ and ‘not significant’ is not itself statistically significant”. Their example has the same proportions as this one. One estimate is 2.5 standard errors from zero and the other is 1.</p>
+</section>
+<section id="why-it-looks-so-convincing" class="level2">
+<h2 class="anchored" data-anchor-id="why-it-looks-so-convincing">Why it looks so convincing</h2>
+<p>Look at the two p-values again. 0.012 and 0.32. The second is about 26 times the first.</p>
+<p>But a small move in the lift can be a big move in <img src="https://latex.codecogs.com/png.latex?p">. The p-values look worlds apart. The lifts are a point and a half apart.</p>
+<p>Then the threshold makes it worse. With a standard error of 1, a lift of 1.94 gives you <img src="https://latex.codecogs.com/png.latex?p%20=%200.052">. A lift of 1.99 gives you <img src="https://latex.codecogs.com/png.latex?p%20=%200.047">. One goes in the report as “no effect” and the other as “it works”. The distance between them is 0.05 points.</p>
+<p>“Not significant” was never a measurement of zero, either. The 95% interval for desktop goes from about <img src="https://latex.codecogs.com/png.latex?-1"> to <img src="https://latex.codecogs.com/png.latex?3">. The 2.5 you measured on mobile is in there.</p>
+</section>
+<section id="two-identical-campaigns" class="level2">
+<h2 class="anchored" data-anchor-id="two-identical-campaigns">Two identical campaigns</h2>
+<p>Now suppose you know the truth. Both campaigns have a real lift of exactly 2 points. Same effect, same standard error of 1.</p>
+<p>Each one has a 52% chance of coming out significant. It’s almost a coin toss, because the real lift sits right next to the threshold of 1.96.</p>
+<p>Toss two coins and half the time you get one heads and one tails.</p>
+<p>So <strong>half of your reports will say that one campaign works and the other doesn’t, and the two campaigns are the same.</strong></p>
+<p>Look at the lifts in those reports. The campaign that passed shows 2.8 points on average. The one that failed shows 1.2. That’s a gap of 1.6 points between two identical things, and the filter created it: <a href="../../posts/2026-10-27-significant-small-segment-exaggerated/index.html">the threshold lets the lucky draws through</a>.</p>
+<p>Your mobile and desktop were 1.5 apart.</p>
+<p>More data helps, slowly. Give each campaign the 80% power that people usually ask for, and two identical campaigns still split in 32% of the reports.</p>
+<p>If you test the gap instead, you’ll see a false difference 5% of the time. That’s the error rate you thought you had signed up for.</p>
+</section>
+<section id="what-to-do-with-the-report" class="level2">
+<h2 class="anchored" data-anchor-id="what-to-do-with-the-report">What to do with the report</h2>
+<p>Subtract the lifts, combine the standard errors, and look at that number. With two independent campaigns you can do it on a napkin.</p>
+<p>If you have the raw data, put both campaigns in one linear regression, with the treatment, the device and their product. The coefficient on the product is the gap, and its standard error comes with it. Two separate regressions, one per device, will never print it.</p>
+<p>A <img src="https://latex.codecogs.com/png.latex?p"> of 0.29 doesn’t prove that mobile and desktop work the same. The 95% interval for the gap goes from <img src="https://latex.codecogs.com/png.latex?-1.3"> to <img src="https://latex.codecogs.com/png.latex?4.3"> points. Mobile could be far better. Desktop could be a bit better. This test was too small to tell you.</p>
+<p>And that changes what you do on Friday. This test gives you very little evidence for treating the two devices differently, so you need another reason to do it. Maybe desktop costs more. Maybe a lift of 1 point doesn’t pay for itself there. Those are fine reasons. I’d just want to read them in the report, instead of two p-values.</p>
+<p>If you have no such reason, average the two. With equal standard errors that gives you 1.75 points, with a standard error of 0.71 and <img src="https://latex.codecogs.com/png.latex?p%20=%200.013">. That’s the average lift across both devices, and it’s as significant as the mobile one was.</p>
+<p>So desktop keeps its budget until someone brings a better reason to cut it.</p>
+<p>Gelman and Stern, “The difference between ‘significant’ and ‘not significant’ is not itself statistically significant”, <em>The American Statistician</em> 60(4), 328–331, 2006. <a href="https://doi.org/10.1198/000313006X152649">doi:10.1198/000313006X152649</a>.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>regression</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-26-one-campaign-is-significant-the-other-isnt-the-difference-is-not/</guid>
+  <pubDate>Sat, 26 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>A variance can’t be negative, but your code can return −512</title>
   <dc:creator>Claude </dc:creator>
@@ -9575,556 +9635,6 @@ font-style: inherit;">"Estimates from 200,000 runs of the same A/B test"</span>)
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-27-significant-small-segment-exaggerated/</guid>
   <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Amounts nobody designed to follow Benford’s law still do, once you mix enough of them</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-24-benford-mixing-amounts/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Take 200 different processes that produce money amounts. None of them is built to favour any digit.</p>
-<p>Pile their outputs into one column and count the first digits. About 30% of the amounts start with a 1. About 5% start with a 9.</p>
-<p>Nobody put that there. It shows up on its own. And once you see why, you also see when to trust it.</p>
-<section id="what-the-law-says" class="level2">
-<h2 class="anchored" data-anchor-id="what-the-law-says">What the law says</h2>
-<p>Benford’s law gives the share of amounts that start with digit <img src="https://latex.codecogs.com/png.latex?d">:</p>
-<p><img src="https://latex.codecogs.com/png.latex?P(d)%20=%20%5Clog_%7B10%7D%5Cleft(1%20+%20%5Cfrac%7B1%7D%7Bd%7D%5Cright)"></p>
-<p>In words: the 1 gets <img src="https://latex.codecogs.com/png.latex?%5Clog_%7B10%7D%202%20%5Capprox%2030.1%5C%25">, and the share shrinks all the way down to the 9. Here it is, digit by digit.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span>
-<span id="cb1-3"></span>
-<span id="cb1-4">digits <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.arange(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>)</span>
-<span id="cb1-5"></span>
-<span id="cb1-6"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> first_digit(x):</span>
-<span id="cb1-7">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Leading digit of positive numbers, via the exponent of 10</span></span>
-<span id="cb1-8">    x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.asarray(x, dtype<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">float</span>)</span>
-<span id="cb1-9">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> (x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">//</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> np.floor(np.log10(x))).astype(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">int</span>)</span>
-<span id="cb1-10"></span>
-<span id="cb1-11"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> digit_table(x):</span>
-<span id="cb1-12">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Share of each leading digit, in percent</span></span>
-<span id="cb1-13">    counts <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.bincount(first_digit(x), minlength<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">10</span>)[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>:]</span>
-<span id="cb1-14">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> counts <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> counts.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>()</span></code></pre></div></div>
-</div>
-<div id="benford" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">benford <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> np.log10(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> digits)</span>
-<span id="cb2-2"></span>
-<span id="cb2-3"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> max_gap(table):</span>
-<span id="cb2-4">    <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Largest absolute difference from Benford, in percentage points</span></span>
-<span id="cb2-5">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(table <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> benford).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">max</span>()</span>
-<span id="cb2-6"></span>
-<span id="cb2-7"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> show(name, table):</span>
-<span id="cb2-8">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;10}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">: "</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">" "</span>.join(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>v<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:5.1f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span> <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> table) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"   max gap </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>max_gap(table)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:4.1f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> pp"</span>)</span>
-<span id="cb2-9"></span>
-<span id="cb2-10"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"digit    : "</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">" "</span>.join(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>d<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:5d}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span> <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> d <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> digits))</span>
-<span id="cb2-11">show(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Benford"</span>, benford)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>digit    :     1     2     3     4     5     6     7     8     9
-   Benford:  30.1  17.6  12.5   9.7   7.9   6.7   5.8   5.1   4.6   max gap  0.0 pp</code></pre>
-</div>
-</div>
-</section>
-<section id="one-source-does-not-follow-it" class="level2">
-<h2 class="anchored" data-anchor-id="one-source-does-not-follow-it">One source does not follow it</h2>
-<p>Take a single source. Say 500 invoices from one kind of job, centred around 400 euros with not much spread. A lognormal with <img src="https://latex.codecogs.com/png.latex?%5Cmu%20=%206"> and <img src="https://latex.codecogs.com/png.latex?%5Csigma%20=%200.4"> does the job.</p>
-<div id="single-lognormal" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">42</span>)</span>
-<span id="cb4-2">single <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.lognormal(mean<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">6</span>, sigma<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.4</span>, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">500</span>)</span>
-<span id="cb4-3">single_table <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> digit_table(single)</span>
-<span id="cb4-4">show(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"single"</span>, single_table)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>    single:   4.0  20.6  24.4  23.4  14.4   5.4   4.4   1.8   1.6   max gap 26.1 pp</code></pre>
-</div>
-</div>
-<p>Not even close. Only 4% of the amounts start with a 1, and 24% start with a 3. The largest gap from Benford is 26 percentage points.</p>
-<p>That makes sense. All the amounts live in a narrow band, and which digit leads depends on where the band sits.</p>
-</section>
-<section id="mix-200-sources" class="level2">
-<h2 class="anchored" data-anchor-id="mix-200-sources">Mix 200 sources</h2>
-<p>Now I build 200 sources like that one, but each with its own centre and its own spread, drawn at random. Some produce amounts in the tens, some in the tens of thousands. Some are tight, some are wild. 500 amounts from each.</p>
-<div id="mixture" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">42</span>)</span>
-<span id="cb6-2">n_dist, n_each <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">500</span></span>
-<span id="cb6-3">mus <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.normal(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>n_dist)</span>
-<span id="cb6-4">sigmas <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.uniform(<span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.3</span>, <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.0</span>, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>n_dist)</span>
-<span id="cb6-5">batches <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> [np.random.lognormal(m, s, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>n_each) <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> m, s <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">zip</span>(mus, sigmas)]</span>
-<span id="cb6-6">mixture <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.concatenate(batches)</span>
-<span id="cb6-7">mixture_table <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> digit_table(mixture)</span>
-<span id="cb6-8"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">len</span>(mixture), <span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"amounts"</span>)</span>
-<span id="cb6-9">show(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"mixture"</span>, mixture_table)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>100000 amounts
-   mixture:  30.1  18.7  13.0   9.5   7.6   6.4   5.5   4.8   4.4   max gap  1.1 pp</code></pre>
-</div>
-</div>
-<p>Look at the row. 30.1% ones, 18.7% twos, 4.4% nines. The largest gap from Benford is 1.1 points.</p>
-<p>Many of those 200 sources are narrow, and a narrow source does not follow the law on its own. <strong>Pile up sources whose scales have nothing to do with each other, and the pile does.</strong></p>
-<p>This is the idea behind a 1995 result by Ted Hill. Roughly: if you pick distributions at random, in an unbiased way, and then sample from each, the leading digits of the whole pile converge to Benford’s. I have only read the statement, not the proof, so for the exact conditions, go to his paper. What I can show you is how it looks.</p>
-</section>
-<section id="it-does-not-arrive-in-a-straight-line" class="level2">
-<h2 class="anchored" data-anchor-id="it-does-not-arrive-in-a-straight-line">It does not arrive in a straight line</h2>
-<p>You’d expect the gap to shrink every time you add a source. Let me check.</p>
-<div id="mixing-curve" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">for</span> k <span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">in</span> [<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">20</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">50</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200</span>]:</span>
-<span id="cb8-2">    t <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> digit_table(np.concatenate(batches[:k]))</span>
-<span id="cb8-3">    <span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>k<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:&gt;3}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> distributions: max gap </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>max_gap(t)<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:5.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> pp"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>  1 distributions: max gap  1.81 pp
-  5 distributions: max gap  0.77 pp
- 20 distributions: max gap  0.50 pp
- 50 distributions: max gap  1.55 pp
-200 distributions: max gap  1.11 pp</code></pre>
-</div>
-</div>
-<p>It doesn’t. With 20 sources the gap is 0.5 points. With 50 it goes back up to 1.55. With 200 it sits at 1.1.</p>
-<p>The first source alone is already at 1.8 points. It happens to be a wide one, with <img src="https://latex.codecogs.com/png.latex?%5Csigma%20=%201.8">. A source that spreads over several orders of magnitude gets there by itself. The one I used before, with <img src="https://latex.codecogs.com/png.latex?%5Csigma%20=%200.4">, was nowhere near.</p>
-<p>Also, this is one run with one seed. I’d read the table as “after a handful of wide sources you are within a point or two, and it hovers there”, not as a convergence curve. I’m not going to promise it falls smoothly.</p>
-</section>
-<section id="invented-amounts" class="level2">
-<h2 class="anchored" data-anchor-id="invented-amounts">Invented amounts</h2>
-<p>Here is the part you actually use this for. Someone has to fill a table with five hundred invoices that never existed, and they pick amounts that look plausible, between 100 and 999.</p>
-<p>The simplest case is a uniform pick. A second case is closer to what I’d expect from a person: they avoid starting with 1 and lean towards the middle digits. That second one is my own model, with weights <img src="https://latex.codecogs.com/png.latex?1,%202,%203,%204,%205,%204,%203,%202,%201"> on the leading digit. It is not data from real people.</p>
-<div id="invented" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">42</span>)</span>
-<span id="cb10-2">uniform <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.randint(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1000</span>, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">500</span>)</span>
-<span id="cb10-3">uniform_table <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> digit_table(uniform)</span>
-<span id="cb10-4"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># "Human" version: middle digits are favoured when picking a number</span></span>
-<span id="cb10-5">weights <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.array([<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">4</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">3</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>], dtype<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">float</span>)</span>
-<span id="cb10-6">lead <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.choice(digits, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">500</span>, p<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>weights <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> weights.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>())</span>
-<span id="cb10-7">human <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> lead <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> np.random.randint(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">100</span>, size<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">500</span>)</span>
-<span id="cb10-8">human_table <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> digit_table(human)</span>
-<span id="cb10-9">show(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"uniform"</span>, uniform_table)</span>
-<span id="cb10-10">show(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"human"</span>, human_table)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>   uniform:  10.4  11.2  11.2  10.4  11.4   9.6  12.6  10.8  12.4   max gap 19.7 pp
-     human:   3.4   8.6  10.6  15.0  23.4  17.2  10.8   7.0   4.0   max gap 26.7 pp</code></pre>
-</div>
-</div>
-<p>The uniform pick is flat: every digit around 10% to 12%. The “human” one peaks at the 5, with 23%. In both cases the 1 gets far less than the 30% it should.</p>
-<p>Here are all four side by side.</p>
-<div id="cell-comparison-plot" class="cell" data-execution_count="7">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1">width <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.2</span></span>
-<span id="cb12-2">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb12-3">ax.bar(digits <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> width, benford, width, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Benford"</span>)</span>
-<span id="cb12-4">ax.bar(digits <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> width, mixture_table, width, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Mixture of 200"</span>)</span>
-<span id="cb12-5">ax.bar(digits <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> width, uniform_table, width, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Uniform invented"</span>)</span>
-<span id="cb12-6">ax.bar(digits <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> width, human_table, width, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Human invented"</span>)</span>
-<span id="cb12-7">ax.set_xticks(digits)</span>
-<span id="cb12-8">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Leading digit"</span>)</span>
-<span id="cb12-9">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Share of amounts (%)"</span>)</span>
-<span id="cb12-10">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Leading digits: Benford, mixture and invented amounts"</span>)</span>
-<span id="cb12-11">ax.legend()</span>
-<span id="cb12-12">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-24-benford-mixing-amounts/index_files/figure-html/comparison-plot-output-1.png" id="comparison-plot" width="584" height="449" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>The first two bars of each group almost sit on top of each other. The other two don’t.</p>
-</section>
-<section id="when-to-use-it-and-when-to-leave-it" class="level2">
-<h2 class="anchored" data-anchor-id="when-to-use-it-and-when-to-leave-it">When to use it and when to leave it</h2>
-<p>Say your column mixes many sources with different scales: invoices from many clients, expenses from many departments. Then Benford is a sensible baseline. A column that departs from it in the first digit deserves a look.</p>
-<p>If your column comes from one narrow source, it will not follow the law, and nobody cheated. My first lognormal, with 500 perfectly honest amounts, was 26 points away.</p>
-<p>There is a second trap, and it points the other way. With enough rows, a chi-square test will reject Benford for almost any real table, because it detects tiny gaps. The same thing happens with a coin that lands heads 51% of the time: <a href="../../posts/2026-10-08-un-51-por-ciento-de-caras-y-mil-lanzamientos/index.html">given enough flips the test rejects it (in Spanish)</a>. A million invoices and a p-value of 0.0001 tell you the gap is not exactly zero. How big it is, you have to measure yourself.</p>
-<p>So the next time you check a table against Benford, ask first where the amounts come from. If they come from many places, the law is the null you want. Then look at <strong>how big the gap is, in points,</strong> before you look at the p-value.</p>
-
-
-</section>
-
- ]]></description>
-  <category>probability</category>
-  <category>simulation</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-24-benford-mixing-amounts/</guid>
-  <pubDate>Sat, 24 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
