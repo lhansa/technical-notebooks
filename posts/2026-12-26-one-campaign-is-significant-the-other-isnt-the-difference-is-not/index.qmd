@@ -24,7 +24,7 @@ Each p-value answers a question about one campaign: could this lift be noise aro
 
 The budget depends on a third question. Is the mobile lift bigger than the desktop lift? That one is about the gap, and the gap is 1.5 points.
 
-The gap has its own standard error. Both lifts are noisy, and subtracting them doesn't cancel the noise. Mobile can be off, desktop can be off, and the gap collects both errors. If the two tests share no people, control groups included, the two errors are independent and their variances add up:
+The gap has its own standard error. Both lifts are noisy, and subtracting them doesn't cancel the noise. Mobile can be off, desktop can be off, and the gap collects both errors. Assume the two tests share no people, control groups included. Then the errors are independent and their variances add up:
 
 $$\sqrt{1^2 + 1^2} \approx 1.41$$
 
@@ -54,7 +54,7 @@ Toss two coins and half the time you get one heads and one tails.
 
 So **half of your reports will say that one campaign works and the other doesn't, and the two campaigns are the same.**
 
-Now look at the lifts in those reports. The campaign that passed shows 2.8 points on average. The one that failed shows 1.2. That's a gap of 1.6 points between two identical things. The filter made it, because [the threshold lets the lucky draws through](../2026-10-27-significant-small-segment-exaggerated/index.qmd).
+Look at the lifts in those reports. The campaign that passed shows 2.8 points on average. The one that failed shows 1.2. That's a gap of 1.6 points between two identical things, and the filter created it: [the threshold lets the lucky draws through](../2026-10-27-significant-small-segment-exaggerated/index.qmd).
 
 Your mobile and desktop were 1.5 apart.
 
@@ -68,7 +68,7 @@ Subtract the lifts, combine the standard errors, and look at that number. With t
 
 If you have the raw data, put both campaigns in one linear regression, with the treatment, the device and their product. The coefficient on the product is the gap, and its standard error comes with it. Two separate regressions, one per device, will never print it.
 
-Be careful with the answer, though. A $p$ of 0.29 doesn't prove that mobile and desktop work the same. The 95% interval for the gap goes from $-1.3$ to $4.3$ points. Mobile could be far better. Desktop could be a bit better. This test was too small to tell you.
+A $p$ of 0.29 doesn't prove that mobile and desktop work the same. The 95% interval for the gap goes from $-1.3$ to $4.3$ points. Mobile could be far better. Desktop could be a bit better. This test was too small to tell you.
 
 And that changes what you do on Friday. This test gives you very little evidence for treating the two devices differently, so you need another reason to do it. Maybe desktop costs more. Maybe a lift of 1 point doesn't pay for itself there. Those are fine reasons. I'd just want to read them in the report, instead of two p-values.
 
