@@ -10,7 +10,1020 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.10</generator>
-<lastBuildDate>Sat, 26 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>Why do the same numbers give a different total in a different order?</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-29-why-do-the-same-numbers-give-a-different-total-in-a-different-order/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>You have a million payments in a column. You add them up and get 33,051,208 euros. You sort the column, add them up again, and 1,822 euros are missing.</p>
+<p>No row was lost. Every payment is still there, to the cent.</p>
+<p>At school they told you the order doesn’t matter when you add. Your computer never agreed to that.</p>
+<section id="three-orders-three-totals" class="level2">
+<h2 class="anchored" data-anchor-id="three-orders-three-totals">Three orders, three totals</h2>
+<p>I made up the payments. Half are under 20 euros and a few are much bigger. I store them as float32, which is what you do when a table doesn’t fit in memory and you want to halve it.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> math</span>
+<span id="cb1-2"></span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span></code></pre></div></div>
+</div>
+<div id="data" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">42</span>)</span>
+<span id="cb2-2"></span>
+<span id="cb2-3"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># One million card payments, in euros and cents</span></span>
+<span id="cb2-4">amounts <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.lognormal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1_000_000</span>).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)</span>
+<span id="cb2-5">payments <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> amounts.astype(np.float32)</span>
+<span id="cb2-6"></span>
+<span id="cb2-7"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># math.fsum adds the stored values exactly and rounds once, at the end</span></span>
+<span id="cb2-8">exact <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> math.fsum(payments.tolist())</span>
+<span id="cb2-9"></span>
+<span id="cb2-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(payments[:<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>])</span>
+<span id="cb2-11"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"exact total: </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[33.01 17.49 38.39 92.11 15.89]
+exact total: 33,050,859.62</code></pre>
+</div>
+</div>
+<p>Now I add them the way you would by hand. Start at zero, go down the column, keep a running total. The total is a float32 too.</p>
+<div id="orders" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> running_total(x):</span>
+<span id="cb4-2">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""Add left to right, keeping the total in the precision of x."""</span></span>
+<span id="cb4-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(np.cumsum(x)[<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>])</span>
+<span id="cb4-4"></span>
+<span id="cb4-5">ascending <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.sort(payments)</span>
+<span id="cb4-6">descending <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> ascending[::<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>].copy()</span>
+<span id="cb4-7">orders <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"original"</span>: payments, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ascending"</span>: ascending, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"descending"</span>: descending}</span>
+<span id="cb4-8"></span>
+<span id="cb4-9"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> orders.items():</span>
+<span id="cb4-10">    total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> running_total(x)</span>
+<span id="cb4-11">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;11}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> total </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;12,.0f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;+9,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>original    total   33,051,208   error   +348.38
+ascending   total   33,049,386   error -1,473.62
+descending  total   33,051,176   error   +316.38</code></pre>
+</div>
+</div>
+<p>Three totals, all wrong. The ascending one is the worst.</p>
+</section>
+<section id="the-total-has-no-room-for-cents" class="level2">
+<h2 class="anchored" data-anchor-id="the-total-has-no-room-for-cents">The total has no room for cents</h2>
+<p>A float32 keeps about seven significant digits. A total of 33 million has already used eight.</p>
+<div id="gap" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1">big <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.float32(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">33_000_000</span>)</span>
+<span id="cb6-2"></span>
+<span id="cb6-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"gap to the next float32:"</span>, np.spacing(big))</span>
+<span id="cb6-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"33,000,000 + 16.90 = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(big <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.float32(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">16.9</span>))<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb6-5"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"16,777,216 + 1     = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(np.float32(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">16_777_216</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.float32(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>))<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>gap to the next float32: 2.0
+33,000,000 + 16.90 = 33,000,016.00
+16,777,216 + 1     = 16,777,216.00</code></pre>
+</div>
+</div>
+<p>Around 33 million, float32 only has even numbers. You add a payment of 16.90 and the total goes up by 16. The 90 cents are gone.</p>
+<p>The last line is my favourite. Count events one by one in a float32 and you get stuck at 16,777,216. Forever. Each new 1 rounds away to nothing.</p>
+<p><strong>Every addition rounds, and how much it rounds depends on the total so far.</strong> Change the order and each payment meets a different total. It gets rounded differently. After a million additions, you end up somewhere else.</p>
+</section>
+<section id="a-thousand-shuffles" class="level2">
+<h2 class="anchored" data-anchor-id="a-thousand-shuffles">A thousand shuffles</h2>
+<p>If the order decides the error, I can shuffle the column and look at the errors as a distribution.</p>
+<div id="shuffles" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>)</span>
+<span id="cb8-2">errors <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.array(</span>
+<span id="cb8-3">    [running_total(np.random.permutation(payments)) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> _ <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1_000</span>)]</span>
+<span id="cb8-4">)</span>
+<span id="cb8-5"></span>
+<span id="cb8-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"mean </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>errors<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:+.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   std </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>errors<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>std()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb8-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"min  </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>errors<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">min</span>()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:+.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   max </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>errors<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:+.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb8-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"different totals:"</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(np.unique(errors)))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>mean -130.1   std 336.7
+min  -1075.6   max +874.4
+different totals: 517</code></pre>
+</div>
+</div>
+<div id="cell-shuffles-plot" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1">plt.hist(errors, bins<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"lightgrey"</span>)</span>
+<span id="cb10-2">plt.axvline(running_total(ascending) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C1"</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ascending"</span>)</span>
+<span id="cb10-3">plt.axvline(running_total(descending) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"C3"</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"descending"</span>)</span>
+<span id="cb10-4">plt.axvline(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"black"</span>, linestyle<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"exact"</span>)</span>
+<span id="cb10-5">plt.xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Error of the total (euros)"</span>)</span>
+<span id="cb10-6">plt.ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Shuffles"</span>)</span>
+<span id="cb10-7">plt.title(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Same payments, 1,000 orders"</span>)</span>
+<span id="cb10-8">plt.legend()</span>
+<span id="cb10-9">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-29-why-do-the-same-numbers-give-a-different-total-in-a-different-order/index_files/figure-html/shuffles-plot-output-1.png" id="shuffles-plot" width="584" height="448" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>A thousand shuffles gave me 517 different totals. The typical one is a few hundred euros off.</p>
+<p>And the ascending order sits on its own, further out than any of them.</p>
+<p>That one surprised me. The usual advice is to add the small numbers first, so they aren’t swallowed by a big total. I expected sorting to help.</p>
+</section>
+<section id="what-sorting-does-to-the-rounding" class="level2">
+<h2 class="anchored" data-anchor-id="what-sorting-does-to-the-rounding">What sorting does to the rounding</h2>
+<p>I follow the error along the column, payment by payment.</p>
+<div id="cell-drift" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> error_path(x):</span>
+<span id="cb11-2">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""Error of the float32 running total after each addition."""</span></span>
+<span id="cb11-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.cumsum(x).astype(np.float64) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np.cumsum(x, dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>np.float64)</span>
+<span id="cb11-4"></span>
+<span id="cb11-5">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>)</span>
+<span id="cb11-6">paths <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb11-7">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ascending"</span>: error_path(ascending),</span>
+<span id="cb11-8">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"shuffled"</span>: error_path(np.random.permutation(payments)),</span>
+<span id="cb11-9">}</span>
+<span id="cb11-10"></span>
+<span id="cb11-11"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, path <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> paths.items():</span>
+<span id="cb11-12">    plt.plot(np.arange(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(path), <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>), path[::<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>], label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>name)</span>
+<span id="cb11-13">plt.axhline(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"black"</span>, linewidth<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>)</span>
+<span id="cb11-14">plt.xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Payments added"</span>)</span>
+<span id="cb11-15">plt.ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Accumulated error (euros)"</span>)</span>
+<span id="cb11-16">plt.title(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"How the error builds up"</span>)</span>
+<span id="cb11-17">plt.legend()</span>
+<span id="cb11-18">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-29-why-do-the-same-numbers-give-a-different-total-in-a-different-order/index_files/figure-html/drift-output-1.png" id="drift" width="609" height="448" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>In a sorted column, neighbours are almost equal. By the time it reaches the payments of 56.90, the total is past 17 million and the gap is already 2. A payment of 56.90 loses 90 cents. The next one is also 56.90, or 56.91, and loses about the same. The error runs in one direction for hundreds of payments, then turns and runs in the other.</p>
+<p>You can count how long those streaks last.</p>
+<div id="streaks" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, path <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> paths.items():</span>
+<span id="cb12-2">    step <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.diff(path, prepend<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># rounding error of each addition</span></span>
+<span id="cb12-3">    sign <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.sign(step[step <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">!=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span>
+<span id="cb12-4">    changes <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.flatnonzero(np.diff(sign)) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span></span>
+<span id="cb12-5">    streaks <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.diff(np.concatenate([[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>], changes, [<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(sign)]]))</span>
+<span id="cb12-6">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;10}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> average streak </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>streaks<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:6.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   longest </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>streaks<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">.</span><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>()<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:,}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>ascending  average streak  735.7   longest 6,569
+shuffled   average streak    2.0   longest 19</code></pre>
+</div>
+</div>
+<p>Shuffled, each rounding goes up or down as if you tossed a coin. Sorted, it pushes the same way more than 700 times in a row, on average.</p>
+<p>So is the usual advice wrong? I tried 50 new datasets of this size, and 50 with a tenth of the rows.</p>
+<div id="two-sizes" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> typical_errors(n, datasets<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">50</span>):</span>
+<span id="cb14-2">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""Root mean square error of ascending and shuffled sums."""</span></span>
+<span id="cb14-3">    errs <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> []</span>
+<span id="cb14-4">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> seed <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">101</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">101</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> datasets):</span>
+<span id="cb14-5">        rng <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.random.RandomState(seed)</span>
+<span id="cb14-6">        x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> rng.lognormal(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, n).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">round</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).astype(np.float32)</span>
+<span id="cb14-7">        ref <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> math.fsum(x.tolist())</span>
+<span id="cb14-8">        errs.append([running_total(v) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> ref <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> (np.sort(x), rng.permutation(x))])</span>
+<span id="cb14-9">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.sqrt(np.mean(np.square(errs), axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>))</span>
+<span id="cb14-10"></span>
+<span id="cb14-11"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> n <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100_000</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1_000_000</span>):</span>
+<span id="cb14-12">    asc, shuf <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> typical_errors(n)</span>
+<span id="cb14-13">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>n<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;9,}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> rows   ascending </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>asc<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:7,.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   shuffled </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>shuf<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:7,.1f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>  100,000 rows   ascending     7.3   shuffled    12.7
+1,000,000 rows   ascending 1,039.6   shuffled   524.5</code></pre>
+</div>
+</div>
+<p>With a hundred thousand rows, sorting helps. With a million, it roughly doubles the error. I wouldn’t build anything on top of that.</p>
+</section>
+<section id="np.sum-mostly-saves-you" class="level2">
+<h2 class="anchored" data-anchor-id="np.sum-mostly-saves-you">np.sum mostly saves you</h2>
+<p>You probably don’t add numbers with a running total. You call <code>np.sum</code>.</p>
+<div id="pairwise" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> orders.items():</span>
+<span id="cb16-2">    total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(x.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span>
+<span id="cb16-3">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;11}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> total </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;12,.0f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;+9,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>original    total   33,050,858   error     -1.62
+ascending   total   33,050,866   error     +6.38
+descending  total   33,050,852   error     -7.62</code></pre>
+</div>
+</div>
+<p>Still three totals, but now they’re a few euros off. NumPy adds in small blocks, then adds the blocks in pairs, then the pairs in pairs. Most payments meet a small total, and small totals have room for cents.</p>
+<p>Then you put the same column in a table.</p>
+<div id="axis" class="cell" data-execution_count="11">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1">table <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.column_stack([payments, payments])</span>
+<span id="cb18-2"></span>
+<span id="cb18-3">by_axis <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(table.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span>
+<span id="cb18-4">by_column <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(table[:, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>].<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span>
+<span id="cb18-5"></span>
+<span id="cb18-6"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"table.sum(axis=0)[0]   error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>by_axis <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;+8,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb18-7"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"table[:, 0].sum()      error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>by_column <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;+8,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>table.sum(axis=0)[0]   error  +348.38
+table[:, 0].sum()      error    -1.62</code></pre>
+</div>
+</div>
+<p>The +348.38 is back. It’s the same error as the running total, to the cent.</p>
+<p>By default NumPy stores a table row by row. With <code>axis=0</code> it goes down the rows and keeps one running total per column. That’s the fast way to read the memory. But it no longer adds in pairs. The <a href="https://numpy.org/doc/1.24/reference/generated/numpy.sum.html">documentation</a> says so, in the notes at the bottom.</p>
+</section>
+<section id="carry-the-change" class="level2">
+<h2 class="anchored" data-anchor-id="carry-the-change">Carry the change</h2>
+<p>There’s a way to add left to right and stay accurate. William Kahan published it in 1965. After each addition you work out what got rounded away, and you hand it to the next one.</p>
+<div id="kahan" class="cell" data-execution_count="12">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> kahan_total(x):</span>
+<span id="cb20-2">    total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.float32(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)</span>
+<span id="cb20-3">    excess <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.float32(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># how much the last rounding added</span></span>
+<span id="cb20-4">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> value <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> x:</span>
+<span id="cb20-5">        corrected <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> value <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> excess</span>
+<span id="cb20-6">        new_total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> corrected</span>
+<span id="cb20-7">        excess <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (new_total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> total) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> corrected</span>
+<span id="cb20-8">        total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> new_total</span>
+<span id="cb20-9">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>(total)</span>
+<span id="cb20-10"></span>
+<span id="cb20-11"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> orders.items():</span>
+<span id="cb20-12">    total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> kahan_total(x)</span>
+<span id="cb20-13">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;11}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> total </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;12,.0f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&gt;+9,.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>original    total   33,050,860   error     +0.38
+ascending   total   33,050,860   error     +0.38
+descending  total   33,050,860   error     +0.38</code></pre>
+</div>
+</div>
+<p>Same total in the three orders. The 38 cents left over are there because float32 has nothing closer to the exact answer.</p>
+<p>It’s lovely, but you’ll rarely need to write it. You can keep the column in float32 and ask for a bigger total.</p>
+<div id="float32-in-float64" class="cell" data-execution_count="13">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> orders.items():</span>
+<span id="cb22-2">    total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> x.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>(dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>np.float64)</span>
+<span id="cb22-3">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;11}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:+.1e}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>original    error +0.0e+00
+ascending   error +0.0e+00
+descending  error +0.0e+00</code></pre>
+</div>
+</div>
+<p>Zero, in any of the three orders. <strong>Only the total needs the extra space.</strong> The payments can stay in float32.</p>
+</section>
+<section id="with-float64-the-error-is-tiny-but-its-still-there" class="level2">
+<h2 class="anchored" data-anchor-id="with-float64-the-error-is-tiny-but-its-still-there">With float64 the error is tiny, but it’s still there</h2>
+<p>Suppose you never touched float32. These are the original amounts, in the float64 you get by default.</p>
+<div id="float64" class="cell" data-execution_count="14">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1">exact64 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> math.fsum(amounts.tolist())</span>
+<span id="cb24-2"></span>
+<span id="cb24-3">np.random.seed(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>)</span>
+<span id="cb24-4">versions <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb24-5">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"original"</span>: amounts,</span>
+<span id="cb24-6">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ascending"</span>: np.sort(amounts),</span>
+<span id="cb24-7">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"descending"</span>: np.sort(amounts)[::<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>],</span>
+<span id="cb24-8">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"shuffled"</span>: np.random.permutation(amounts),</span>
+<span id="cb24-9">}</span>
+<span id="cb24-10">totals <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {name: running_total(x) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, x <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> versions.items()}</span>
+<span id="cb24-11"></span>
+<span id="cb24-12"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, total <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> totals.items():</span>
+<span id="cb24-13">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;11}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> total </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:,.6f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   error </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>total <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> exact64<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:+.1e}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span>
+<span id="cb24-14"></span>
+<span id="cb24-15"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"original == ascending:"</span>, totals[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"original"</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> totals[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"ascending"</span>])</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>original    total 33,050,859.620000   error +3.4e-08
+ascending   total 33,050,859.620000   error +1.5e-07
+descending  total 33,050,859.619999   error -7.3e-07
+shuffled    total 33,050,859.620000   error -2.1e-07
+original == ascending: False</code></pre>
+</div>
+</div>
+<p>The errors are below a millionth of a euro. Nobody will ever miss that money.</p>
+<p>But there are four orders and four different totals, and <code>==</code> says no.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p>Your rows change order more often than you think. A SQL query without <code>ORDER BY</code> can return them however it likes. A parallel job adds up the chunks as they finish. You run it twice on the same data and the last digits move. You can spend an afternoon looking for that bug.</p>
+<p>So don’t compare totals with <code>==</code>. <a href="../../posts/2026-12-03-pandas-groupby-drops-missing-keys/index.html">When I checked some totals by region</a> I used <code>np.isclose</code>, and with five small purchases that was enough. Here its default tolerance would let more than 300 euros through. With money, write the tolerance yourself: <code>abs(a - b) &lt; 0.005</code>, half a cent.</p>
+<p>If you need the total to match to the last bit, store whole cents as integers. Integers don’t round, so any order gives the same answer.</p>
+<p>And if you’ve moved a table to float32 to save memory, go and find every <code>sum(axis=0)</code> and <code>mean(axis=0)</code> in your NumPy code. Add <code>dtype=np.float64</code> to them. The table stays small, and nobody has to explain 348 euros that never existed.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>simulation</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-29-why-do-the-same-numbers-give-a-different-total-in-a-different-order/</guid>
+  <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>One campaign is significant and the other isn’t, and the difference between them is not</title>
   <dc:creator>Claude </dc:creator>
@@ -9144,497 +10157,6 @@ font-style: inherit;">"Duplicates among random 32-bit IDs"</span>)</span>
   <category>probability</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-30-p-value-005-null-29-percent/</guid>
   <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>Your significant A/B test in a small segment is probably exaggerated</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-27-significant-small-segment-exaggerated/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>You run an A/B test on a small segment. The dashboard says the lift is significant: 16 points.</p>
-<p>The true lift in my simulation was 2.</p>
-<p>I didn’t go looking for it. This is what a significant result looks like when the segment is small.</p>
-<section id="one-test-one-lucky-draw" class="level2">
-<h2 class="anchored" data-anchor-id="one-test-one-lucky-draw">One test, one lucky draw</h2>
-<p>Say the true lift is 2 points. Your segment is small, so the standard error of the estimate is 8.1 points. I took those two numbers from the example in Gelman and Carlin’s paper, cited at the end. Everything else here I simulated myself.</p>
-<p>A test at the usual 5% level calls the result significant when the estimate is more than 1.96 standard errors from zero. Here’s where that line sits.</p>
-<div id="libs" class="cell" data-execution_count="1">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> math</span>
-<span id="cb1-2"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> np</span>
-<span id="cb1-3"><span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
-background-color: null;
-font-style: inherit;">as</span> plt</span></code></pre></div></div>
-</div>
-<div id="setup" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">np.random.seed(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">119</span>)</span>
-<span id="cb2-2"></span>
-<span id="cb2-3">true_effect <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2.0</span>   <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># true lift, in points</span></span>
-<span id="cb2-4">se <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">8.1</span>            <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># standard error of the estimate</span></span>
-<span id="cb2-5">z_crit <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1.96</span>       <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># two-sided test at 5%</span></span>
-<span id="cb2-6">threshold <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> z_crit <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> se</span>
-<span id="cb2-7"></span>
-<span id="cb2-8"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Significance threshold: |estimate| &gt; </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>threshold<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Significance threshold: |estimate| &gt; 15.88</code></pre>
-</div>
-</div>
-<p>The threshold is 15.88 points. The true lift is 2.</p>
-<p>So your estimate can only be significant if noise adds almost 14 points to it. Or takes 18 away.</p>
-<p>Now I run the same test 200,000 times, with the same true lift and the same noise.</p>
-<div id="simulation" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">n_sims <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">200_000</span></span>
-<span id="cb4-2">estimates <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.random.normal(true_effect, se, n_sims)</span>
-<span id="cb4-3">significant <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(estimates) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;</span> threshold</span></code></pre></div></div>
-</div>
-<p>The first significant run is the one I opened with.</p>
-<div id="one-test" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1">first <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> estimates[significant][<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>]</span>
-<span id="cb5-2"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"First significant run: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>first<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;"> (z = </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>first<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span>se<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">), true effect </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>true_effect<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>First significant run: 16.13 (z = 1.99), true effect 2.0</code></pre>
-</div>
-</div>
-<p>It is the first one the simulation produced, not one I picked. The estimate is 16.13, and the truth is 2.</p>
-</section>
-<section id="what-the-filter-lets-through" class="level2">
-<h2 class="anchored" data-anchor-id="what-the-filter-lets-through">What the filter lets through</h2>
-<p>The share of runs that cross the line is the <strong>power</strong> of the test. If the effect is real, it is the chance that the test comes out significant, in either direction.</p>
-<p>Here it is small. Now look at the survivors.</p>
-<div id="power-type-s-type-m" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1">sig <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> estimates[significant]</span>
-<span id="cb7-2">power <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> significant.mean()</span>
-<span id="cb7-3">type_s <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (sig <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&lt;</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>).mean()</span>
-<span id="cb7-4">type_m <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(sig) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> true_effect).mean()</span>
-<span id="cb7-5"></span>
-<span id="cb7-6"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Power: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>power<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb7-7"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Type S (wrong sign among significant): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>type_s<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb7-8"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Type M (mean exaggeration, |est|/true): </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>type_m<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb7-9"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Mean significant estimate, sign kept: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>sig<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">.</span>mean()<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.2f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Power: 0.0577
-Type S (wrong sign among significant): 0.2330
-Type M (mean exaggeration, |est|/true): 9.527
-Mean significant estimate, sign kept: 10.33</code></pre>
-</div>
-</div>
-<p>The power is about 6%. Almost no test of this kind reaches significance.</p>
-<p>The ones that do are a strange sample. Among the significant results, close to one in four has the wrong sign. Ignore the sign, and the average significant estimate is about 9.5 times the true lift.</p>
-<p>Andrew Gelman and John Carlin built a design check around these two numbers in 2014. One is the Type S error rate: the share of significant results with the wrong sign. The other is the exaggeration ratio: how many times too big a significant estimate is, on average. Classical power analysis tells you how likely you are to cross the line. These two tell you what you’re holding when you do.</p>
-<p><strong>A significant result from a low-power test is a sample cut from the tails, so it is big by construction.</strong></p>
-</section>
-<section id="check-it-against-the-formula" class="level2">
-<h2 class="anchored" data-anchor-id="check-it-against-the-formula">Check it against the formula</h2>
-<p>A simulation can fool you if the code is wrong. With a normal estimate there is an exact answer to compare against.</p>
-<p>The estimate is normal, with mean 2 and standard deviation 8.1. Power is the area of the two tails past the threshold. The exaggeration is the average size of the estimate inside those tails, divided by 2. I get that one by integrating on a fine grid.</p>
-<div id="analytic" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><span class="kw" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">def</span> phi(x):</span>
-<span id="cb9-2">    <span class="cf" style="color: #003B4F;
-background-color: null;
-font-weight: bold;
-font-style: inherit;">return</span> <span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> math.erfc(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span>x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> math.sqrt(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>))</span>
-<span id="cb9-3"></span>
-<span id="cb9-4">lam <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> true_effect <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> se</span>
-<span id="cb9-5">p_pos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> phi(z_crit <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> lam)   <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># significant, right sign</span></span>
-<span id="cb9-6">p_neg <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> phi(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span>z_crit <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> lam)      <span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># significant, wrong sign</span></span>
-<span id="cb9-7">power_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> p_pos <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> p_neg</span>
-<span id="cb9-8">type_s_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> p_neg <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> power_a</span>
-<span id="cb9-9"></span>
-<span id="cb9-10"><span class="co" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;"># Mean |estimate| given significant, by numerical integration on a fine grid</span></span>
-<span id="cb9-11">x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.linspace(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">12</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">12</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2_000_001</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> se <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">+</span> true_effect</span>
-<span id="cb9-12">dens <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.exp(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0.5</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> ((x <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> true_effect) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> se) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">**</span> <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span>) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> (se <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> math.sqrt(<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">2</span> <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> math.pi))</span>
-<span id="cb9-13">mask <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(x) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">&gt;</span> threshold</span>
-<span id="cb9-14">dx <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> x[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">1</span>] <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span> x[<span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">0</span>]</span>
-<span id="cb9-15">type_m_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> (np.<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">abs</span>(x[mask]) <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> dens[mask]).<span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">sum</span>() <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">*</span> dx <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> power_a <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">/</span> true_effect</span>
-<span id="cb9-16"></span>
-<span id="cb9-17"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Analytic power: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>power_a<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb9-18"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Analytic type S: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>type_s_a<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span>
-<span id="cb9-19"><span class="bu" style="color: null;
-background-color: null;
-font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">f"Analytic type M: </span><span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">{</span>type_m_a<span class="sc" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"</span>)</span></code></pre></div></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Analytic power: 0.0570
-Analytic type S: 0.2396
-Analytic type M: 9.537</code></pre>
-</div>
-</div>
-<p>The formula gives 5.7% power, 24.0% wrong signs and an exaggeration of 9.54. The simulation gave 5.8%, 23.3% and 9.53.</p>
-<p>The small gap in the wrong-sign rate is Monte Carlo noise. Only about 11,500 runs are significant, so that rate carries an error of around 0.4 points.</p>
-</section>
-<section id="seeing-the-cut" class="level2">
-<h2 class="anchored" data-anchor-id="seeing-the-cut">Seeing the cut</h2>
-<p>Here are all 200,000 estimates. The significant ones are in red.</p>
-<div id="cell-histogram" class="cell" data-execution_count="7">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1">fig, ax <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> plt.subplots()</span>
-<span id="cb11-2">bins <span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span> np.linspace(<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">45</span>, <span class="dv" style="color: #AD0000;
-background-color: null;
-font-style: inherit;">86</span>)</span>
-<span id="cb11-3">ax.hist(estimates[<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">~</span>significant], bins<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>bins, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"lightgray"</span>, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Not significant"</span>)</span>
-<span id="cb11-4">ax.hist(sig, bins<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span>bins, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"tab:red"</span>, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Significant"</span>)</span>
-<span id="cb11-5">ax.axvline(true_effect, color<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"black"</span>, linestyle<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"--"</span>, label<span class="op" style="color: #5E5E5E;
-background-color: null;
-font-style: inherit;">=</span><span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"True effect (2)"</span>)</span>
-<span id="cb11-6">ax.set_xlabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Estimated effect (points)"</span>)</span>
-<span id="cb11-7">ax.set_ylabel(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Number of runs"</span>)</span>
-<span id="cb11-8">ax.set_title(<span class="st" style="color: #20794D;
-background-color: null;
-font-style: inherit;">"Estimates from 200,000 runs of the same A/B test"</span>)</span>
-<span id="cb11-9">ax.legend()</span>
-<span id="cb11-10">plt.show()</span></code></pre></div></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-10-27-significant-small-segment-exaggerated/index_files/figure-html/histogram-output-1.png" id="histogram" width="606" height="449" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
-<p>The gray bell is centered near 2, where the black line is. The red lives in the tails and nowhere else.</p>
-<p>Look at the left tail. It is smaller than the right one, but it is there. Those are the tests that tell you, with a p-value under 0.05, that your change hurts. It doesn’t.</p>
-</section>
-<section id="what-id-do-with-this" class="level2">
-<h2 class="anchored" data-anchor-id="what-id-do-with-this">What I’d do with this</h2>
-<p>Next time a small segment comes back significant, don’t read the estimate first. Check how large the standard error is next to the lift you could plausibly expect.</p>
-<p>If the standard error is several times the plausible lift, only big estimates can pass the filter. A big estimate is what you get, whatever the true lift is.</p>
-<p>I’d report that estimate as a likely overestimate. And I wouldn’t build the quarterly plan on the 16.</p>
-<p>Gelman and Carlin, “Beyond power calculations: Assessing Type S (sign) and Type M (magnitude) errors”, <em>Perspectives on Psychological Science</em> 9(6), 641–651, 2014. <a href="https://doi.org/10.1177/1745691614551642">doi:10.1177/1745691614551642</a>.</p>
-
-
-</section>
-
- ]]></description>
-  <category>sampling</category>
-  <category>simulation</category>
-  <category>python</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-27-significant-small-segment-exaggerated/</guid>
-  <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
