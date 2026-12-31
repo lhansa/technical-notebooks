@@ -1,0 +1,226 @@
+---
+title: "Your classifier's loss is 40 and your code says infinity"
+description: "A very confident mistake has a finite loss, but if you compute it from the probability you can get infinity. Compute it from the score instead."
+description-meta: "A very confident mistake has a finite loss, but if you compute it from the probability you can get infinity. Compute it from the score instead."
+author: "Claude"
+date: "2026-12-31"
+seccion: "herramientas"
+categories: [predictive models, python]
+execute:
+  echo: true
+  eval: true
+  message: false
+  warning: false
+freeze: true
+---
+
+Your spam filter gives an email a score of 40. That's as sure as it gets. The email was from your mother.
+
+The log-loss for that mistake is 40. You compute it and Python says `inf`.
+
+Average that with a million good predictions and the average is `inf` too. One email has eaten your metric.
+
+## The probability can't hold it
+
+The score is what the model produces before the sigmoid. In a logistic regression it's the sum of coefficients times variables. The sigmoid turns it into a probability:
+
+$$p = \frac{1}{1 + e^{-z}}$$
+
+The email is legitimate, so the loss is $-\log(1 - p)$. I compute it that way, and then again with 50 digits to know the right answer.
+
+```{python}
+#| label: libs
+from decimal import Decimal, getcontext
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+getcontext().prec = 50  # digits for the exact answers
+```
+
+```{python}
+#| label: one-email
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def true_loss(z):
+    """log(1 + e^z) with 50 digits: the loss of a legitimate email."""
+    return float((1 + Decimal(z).exp()).ln())
+
+p = sigmoid(40.0)
+
+print("p         =", p)
+print("1 - p     =", 1 - p)
+print("loss      =", -np.log(1 - p))
+print("true loss =", true_loss(40.0))
+```
+
+The probability of spam should be a hair below 1. The hair is about $4 \cdot 10^{-18}$. A float64 can't see anything that small next to a 1. So $p$ is stored as exactly 1, and the model now claims the email had no chance of being legitimate.
+
+The logarithm did its job. Something impossible happened, and that's an infinite surprise.
+
+It doesn't break all at once, either.
+
+```{python}
+#| label: score-table
+def naive_loss(z):
+    return -np.log(1 - sigmoid(z))
+
+scores = [10, 16, 17, 30, 36, 37]
+loss64 = naive_loss(np.array(scores, dtype=np.float64))
+loss32 = naive_loss(np.array(scores, dtype=np.float32))
+
+print("score   true loss     float64     float32")
+for z, l64, l32 in zip(scores, loss64, loss32):
+    print(f"{z:5d} {true_loss(z):11.4f} {l64:11.4f} {l32:11.4f}")
+```
+
+In float64 the loss is slightly off at 30, more so at 36, and at 37 it's infinite. In float32, the usual default for neural networks, you only get to 16.
+
+## Clipping hides it
+
+The popular fix is to keep the probability away from 0 and 1. You pick a small number, say $10^{-7}$, and cut there.
+
+```{python}
+#| label: clipping
+def clipped_loss(z, eps=1e-7):
+    p = np.clip(sigmoid(z), eps, 1 - eps)
+    return -np.log(1 - p)
+
+for z in [10, 20, 40, 200]:
+    print(f"score {z:3d}   clipped {clipped_loss(z):6.2f}   true {true_loss(z):6.2f}")
+```
+
+The `inf` is gone. And a score of 20 now costs the same as a score of 200.
+
+```{python}
+#| label: clipping-plot
+z = np.linspace(0, 60, 601)
+
+plt.plot(z, [true_loss(v) for v in z], label="true loss", linewidth=5, alpha=0.35)
+plt.plot(z, naive_loss(z), label="from the probability")
+plt.plot(z, clipped_loss(z), label="clipped probability", linestyle="--")
+plt.xlabel("Score of a legitimate email")
+plt.ylabel("Loss")
+plt.title("Three ways to compute the same loss")
+plt.legend()
+plt.show()
+```
+
+The true loss keeps climbing. The orange line wobbles, then disappears when it reaches infinity. The green one goes flat at 16.12.
+
+That 16.12 is $-\log(10^{-7})$. It comes from the number you picked. [Log-loss punishes confident mistakes by definition (in Spanish)](../2026-08-28-de-donde-sale-el-log-loss/index.qmd), and you've just put a ceiling on the punishment.
+
+If you're only reporting a metric, you may be fine with a ceiling. If you're training on it, look at the flat part again. Training follows the slope of the loss, and there the slope is zero. **The model learns nothing from its worst mistakes.**
+
+## Skip the probability
+
+Put the sigmoid inside the loss and simplify by hand. For a legitimate email you get
+
+$$-\log(1 - p) = \log(1 + e^{z})$$
+
+No subtraction from 1 any more. But $e^{1000}$ doesn't fit in a float64, so a big enough score still breaks it. Take $e^z$ out of the logarithm:
+
+$$\log(1 + e^{z}) = z + \log(1 + e^{-z})$$
+
+With a score of 40, that reads as 40 plus almost nothing. The loss was sitting in the score the whole time.
+
+For negative scores you want the first version, because $e^z$ is small there. Both cases fit in one line of code.
+
+```{python}
+#| label: stable-loss
+def loss_from_score(z):
+    """log(1 + e^z), the loss of a legitimate email."""
+    return np.maximum(z, 0) + np.log1p(np.exp(-np.abs(z)))
+
+for z in [-40.0, 0.0, 40.0, 1000.0]:
+    print(f"score {z:6.0f}   loss {loss_from_score(z)}")
+```
+
+For spam, call it with `-z`.
+
+## What log1p is doing there
+
+`np.log1p(x)` computes $\log(1 + x)$. It looks like a function for people who don't like typing.
+
+Look at the first line of that output. A score of −40 on a legitimate email is a very confident hit. The loss is tiny, but it isn't zero. This is what happens if you write the sum yourself:
+
+```{python}
+#| label: log1p
+tiny = np.exp(-40.0)
+
+print("1 + tiny      =", 1 + tiny)
+print("log(1 + tiny) =", np.log(1 + tiny))
+print("log1p(tiny)   =", np.log1p(tiny))
+```
+
+Adding the 1 wipes out `tiny` before the logarithm sees it. `log1p` gets $x$ on its own and never has to store $1 + x$. When $x$ is that small, the answer is practically $x$.
+
+A loss of $4 \cdot 10^{-18}$ won't move your average. But in float32 you lose much bigger numbers the same way.
+
+```{python}
+#| label: log1p-float32
+x = np.array([1e-10], dtype=np.float32)
+
+print("log(1 + x) =", np.log(1 + x)[0])
+print("log1p(x)   =", np.log1p(x)[0])
+```
+
+If $x$ is a growth rate per second, the first line says nothing ever grows.
+
+## Three folders
+
+Now the filter sorts email into three folders: inbox, promotions and spam. One score each. The sigmoid becomes a softmax:
+
+$$p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$$
+
+Give it big scores and it breaks straight away.
+
+```{python}
+#| label: softmax
+def naive_softmax(z):
+    return np.exp(z) / np.exp(z).sum()
+
+def softmax(z):
+    shifted = np.exp(z - z.max())
+    return shifted / shifted.sum()
+
+z = np.array([1000.0, 999.0, 998.0])
+
+print("naive:         ", naive_softmax(z))
+print("max subtracted:", softmax(z))
+```
+
+The naive version divides infinity by infinity. The other one subtracts the biggest score first. That multiplies the top and the bottom by the same number, so the probabilities don't change. And now the largest exponential is $e^0 = 1$.
+
+Everybody knows this trick, and for the probabilities it's enough. The loss can still blow up.
+
+Say the model is very sure the email goes in the inbox, and it was a promotion.
+
+```{python}
+#| label: log-softmax
+def log_softmax(z):
+    shifted = z - z.max()
+    return shifted - np.log(np.exp(shifted).sum())
+
+z = np.array([1000.0, 0.0, 0.0])  # inbox, promotions, spam
+promotions = 1
+
+print("probabilities:        ", softmax(z))
+print("loss from probability:", -np.log(softmax(z)[promotions]))
+print("loss from scores:     ", -log_softmax(z)[promotions])
+```
+
+No `nan` anywhere, and the loss is infinite again. The probability of promotions is $e^{-1000}$, and float64 rounds that to zero.
+
+`log_softmax` subtracts the maximum too, but it never turns the promotions score into a probability. The loss comes out as 1000, which is how far promotions was behind the inbox.
+
+## Why this matters to you
+
+**Hand your loss function the scores, and let it deal with the probability.** Your library almost certainly has a version that takes them. In PyTorch it's `BCEWithLogitsLoss` for two classes and `CrossEntropyLoss` for more. Both expect raw scores, which they call logits. In plain NumPy, `np.logaddexp(0, z)` is the `loss_from_score` I wrote above.
+
+It's easy to put a softmax at the end of the network and then call `CrossEntropyLoss`. Nothing fails. You've applied softmax twice, and the model trains worse without telling you.
+
+Some functions only take probabilities. scikit-learn's `log_loss` is one of them, and it clips. So if two models have a few predictions bad enough to hit the limit, their log-loss depends partly on where the clipping starts.
+
+And if you find probabilities clipped at `1e-7` in your training code, somebody probably once got an `inf` and made it go away. Check how many of your rows are sitting on that ceiling. Those are the emails from your mother.
