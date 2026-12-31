@@ -2,6 +2,7 @@
   {
     "listing": "/cuadernos.html",
     "items": [
+      "/posts/2026-12-31-your-classifiers-loss-is-40-and-your-code-says-infinity/index.html",
       "/posts/2026-12-29-why-do-the-same-numbers-give-a-different-total-in-a-different-order/index.html",
       "/posts/2026-12-26-one-campaign-is-significant-the-other-isnt-the-difference-is-not/index.html",
       "/posts/2026-12-24-a-variance-cant-be-negative-but-your-code-can-return-minus-512/index.html",

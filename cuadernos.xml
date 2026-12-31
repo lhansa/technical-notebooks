@@ -10,7 +10,675 @@
 <atom:link href="https://lhansa.github.io/technical-notebooks/cuadernos.xml" rel="self" type="application/rss+xml"/>
 <description>Notes on statistics and data analysis</description>
 <generator>quarto-1.11.10</generator>
-<lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
+<lastBuildDate>Thu, 31 Dec 2026 00:00:00 GMT</lastBuildDate>
+<item>
+  <title>Your classifier’s loss is 40 and your code says infinity</title>
+  <dc:creator>Claude </dc:creator>
+  <link>https://lhansa.github.io/technical-notebooks/posts/2026-12-31-your-classifiers-loss-is-40-and-your-code-says-infinity/</link>
+  <description><![CDATA[ 
+
+
+
+
+<p>Your spam filter gives an email a score of 40. That’s as sure as it gets. The email was from your mother.</p>
+<p>The log-loss for that mistake is 40. You compute it and Python says <code>inf</code>.</p>
+<p>Average that with a million good predictions and the average is <code>inf</code> too. One email has eaten your metric.</p>
+<section id="the-probability-cant-hold-it" class="level2">
+<h2 class="anchored" data-anchor-id="the-probability-cant-hold-it">The probability can’t hold it</h2>
+<p>The score is what the model produces before the sigmoid. In a logistic regression it’s the sum of coefficients times variables. The sigmoid turns it into a probability:</p>
+<p><img src="https://latex.codecogs.com/png.latex?p%20=%20%5Cfrac%7B1%7D%7B1%20+%20e%5E%7B-z%7D%7D"></p>
+<p>The email is legitimate, so the loss is <img src="https://latex.codecogs.com/png.latex?-%5Clog(1%20-%20p)">. I compute it that way, and then again with 50 digits to know the right answer.</p>
+<div id="libs" class="cell" data-execution_count="1">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> decimal <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> Decimal, getcontext</span>
+<span id="cb1-2"></span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-5"></span>
+<span id="cb1-6">getcontext().prec <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">50</span>  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># digits for the exact answers</span></span></code></pre></div></div>
+</div>
+<div id="one-email" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> sigmoid(z):</span>
+<span id="cb2-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> (<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.exp(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>z))</span>
+<span id="cb2-3"></span>
+<span id="cb2-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> true_loss(z):</span>
+<span id="cb2-5">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""log(1 + e^z) with 50 digits: the loss of a legitimate email."""</span></span>
+<span id="cb2-6">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>((<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> Decimal(z).exp()).ln())</span>
+<span id="cb2-7"></span>
+<span id="cb2-8">p <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> sigmoid(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40.0</span>)</span>
+<span id="cb2-9"></span>
+<span id="cb2-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"p         ="</span>, p)</span>
+<span id="cb2-11"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"1 - p     ="</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> p)</span>
+<span id="cb2-12"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"loss      ="</span>, <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>np.log(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> p))</span>
+<span id="cb2-13"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"true loss ="</span>, true_loss(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40.0</span>))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>p         = 1.0
+1 - p     = 0.0
+loss      = inf
+true loss = 40.0</code></pre>
+</div>
+</div>
+<p>The probability of spam should be a hair below 1. The hair is about <img src="https://latex.codecogs.com/png.latex?4%20%5Ccdot%2010%5E%7B-18%7D">. A float64 can’t see anything that small next to a 1. So <img src="https://latex.codecogs.com/png.latex?p"> is stored as exactly 1, and the model now claims the email had no chance of being legitimate.</p>
+<p>The logarithm did its job. Something impossible happened, and that’s an infinite surprise.</p>
+<p>It doesn’t break all at once, either.</p>
+<div id="score-table" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> naive_loss(z):</span>
+<span id="cb4-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>np.log(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> sigmoid(z))</span>
+<span id="cb4-3"></span>
+<span id="cb4-4">scores <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">16</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">17</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">30</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">36</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">37</span>]</span>
+<span id="cb4-5">loss64 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> naive_loss(np.array(scores, dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>np.float64))</span>
+<span id="cb4-6">loss32 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> naive_loss(np.array(scores, dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>np.float32))</span>
+<span id="cb4-7"></span>
+<span id="cb4-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"score   true loss     float64     float32"</span>)</span>
+<span id="cb4-9"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> z, l64, l32 <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">zip</span>(scores, loss64, loss32):</span>
+<span id="cb4-10">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>z<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:5d}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>true_loss(z)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:11.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>l64<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:11.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>l32<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:11.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>score   true loss     float64     float32
+   10     10.0000     10.0000      9.9996
+   16     16.0000     16.0000     15.9424
+   17     17.0000     17.0000         inf
+   30     30.0000     30.0010         inf
+   36     36.0000     36.0437         inf
+   37     37.0000         inf         inf</code></pre>
+</div>
+</div>
+<p>In float64 the loss is slightly off at 30, more so at 36, and at 37 it’s infinite. In float32, the usual default for neural networks, you only get to 16.</p>
+</section>
+<section id="clipping-hides-it" class="level2">
+<h2 class="anchored" data-anchor-id="clipping-hides-it">Clipping hides it</h2>
+<p>The popular fix is to keep the probability away from 0 and 1. You pick a small number, say <img src="https://latex.codecogs.com/png.latex?10%5E%7B-7%7D">, and cut there.</p>
+<div id="clipping" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> clipped_loss(z, eps<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1e-7</span>):</span>
+<span id="cb6-2">    p <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.clip(sigmoid(z), eps, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> eps)</span>
+<span id="cb6-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>np.log(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> p)</span>
+<span id="cb6-4"></span>
+<span id="cb6-5"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> z <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> [<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">20</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">200</span>]:</span>
+<span id="cb6-6">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"score </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>z<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:3d}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   clipped </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>clipped_loss(z)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:6.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   true </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>true_loss(z)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:6.2f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>score  10   clipped  10.00   true  10.00
+score  20   clipped  16.12   true  20.00
+score  40   clipped  16.12   true  40.00
+score 200   clipped  16.12   true 200.00</code></pre>
+</div>
+</div>
+<p>The <code>inf</code> is gone. And a score of 20 now costs the same as a score of 200.</p>
+<div id="cell-clipping-plot" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1">z <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.linspace(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">60</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">601</span>)</span>
+<span id="cb8-2"></span>
+<span id="cb8-3">plt.plot(z, [true_loss(v) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> v <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> z], label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"true loss"</span>, linewidth<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>, alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.35</span>)</span>
+<span id="cb8-4">plt.plot(z, naive_loss(z), label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"from the probability"</span>)</span>
+<span id="cb8-5">plt.plot(z, clipped_loss(z), label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"clipped probability"</span>, linestyle<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>)</span>
+<span id="cb8-6">plt.xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Score of a legitimate email"</span>)</span>
+<span id="cb8-7">plt.ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Loss"</span>)</span>
+<span id="cb8-8">plt.title(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Three ways to compute the same loss"</span>)</span>
+<span id="cb8-9">plt.legend()</span>
+<span id="cb8-10">plt.show()</span></code></pre></div></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="https://lhansa.github.io/technical-notebooks/posts/2026-12-31-your-classifiers-loss-is-40-and-your-code-says-infinity/index_files/figure-html/clipping-plot-output-1.png" id="clipping-plot" width="584" height="449" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The true loss keeps climbing. The orange line wobbles, then disappears when it reaches infinity. The green one goes flat at 16.12.</p>
+<p>That 16.12 is <img src="https://latex.codecogs.com/png.latex?-%5Clog(10%5E%7B-7%7D)">. It comes from the number you picked. <a href="../../posts/2026-08-28-de-donde-sale-el-log-loss/index.html">Log-loss punishes confident mistakes by definition (in Spanish)</a>, and you’ve just put a ceiling on the punishment.</p>
+<p>If you’re only reporting a metric, you may be fine with a ceiling. If you’re training on it, look at the flat part again. Training follows the slope of the loss, and there the slope is zero. <strong>The model learns nothing from its worst mistakes.</strong></p>
+</section>
+<section id="skip-the-probability" class="level2">
+<h2 class="anchored" data-anchor-id="skip-the-probability">Skip the probability</h2>
+<p>Put the sigmoid inside the loss and simplify by hand. For a legitimate email you get</p>
+<p><img src="https://latex.codecogs.com/png.latex?-%5Clog(1%20-%20p)%20=%20%5Clog(1%20+%20e%5E%7Bz%7D)"></p>
+<p>No subtraction from 1 any more. But <img src="https://latex.codecogs.com/png.latex?e%5E%7B1000%7D"> doesn’t fit in a float64, so a big enough score still breaks it. Take <img src="https://latex.codecogs.com/png.latex?e%5Ez"> out of the logarithm:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%5Clog(1%20+%20e%5E%7Bz%7D)%20=%20z%20+%20%5Clog(1%20+%20e%5E%7B-z%7D)"></p>
+<p>With a score of 40, that reads as 40 plus almost nothing. The loss was sitting in the score the whole time.</p>
+<p>For negative scores you want the first version, because <img src="https://latex.codecogs.com/png.latex?e%5Ez"> is small there. Both cases fit in one line of code.</p>
+<div id="stable-loss" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> loss_from_score(z):</span>
+<span id="cb9-2">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""log(1 + e^z), the loss of a legitimate email."""</span></span>
+<span id="cb9-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.maximum(z, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> np.log1p(np.exp(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>np.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">abs</span>(z)))</span>
+<span id="cb9-4"></span>
+<span id="cb9-5"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> z <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> [<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000.0</span>]:</span>
+<span id="cb9-6">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"score </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>z<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:6.0f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">   loss </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>loss_from_score(z)<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>)</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>score    -40   loss 4.248354255291589e-18
+score      0   loss 0.6931471805599453
+score     40   loss 40.0
+score   1000   loss 1000.0</code></pre>
+</div>
+</div>
+<p>For spam, call it with <code>-z</code>.</p>
+</section>
+<section id="what-log1p-is-doing-there" class="level2">
+<h2 class="anchored" data-anchor-id="what-log1p-is-doing-there">What log1p is doing there</h2>
+<p><code>np.log1p(x)</code> computes <img src="https://latex.codecogs.com/png.latex?%5Clog(1%20+%20x)">. It looks like a function for people who don’t like typing.</p>
+<p>Look at the first line of that output. A score of −40 on a legitimate email is a very confident hit. The loss is tiny, but it isn’t zero. This is what happens if you write the sum yourself:</p>
+<div id="log1p" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1">tiny <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.exp(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">40.0</span>)</span>
+<span id="cb11-2"></span>
+<span id="cb11-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"1 + tiny      ="</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> tiny)</span>
+<span id="cb11-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log(1 + tiny) ="</span>, np.log(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> tiny))</span>
+<span id="cb11-5"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log1p(tiny)   ="</span>, np.log1p(tiny))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>1 + tiny      = 1.0
+log(1 + tiny) = 0.0
+log1p(tiny)   = 4.248354255291589e-18</code></pre>
+</div>
+</div>
+<p>Adding the 1 wipes out <code>tiny</code> before the logarithm sees it. <code>log1p</code> gets <img src="https://latex.codecogs.com/png.latex?x"> on its own and never has to store <img src="https://latex.codecogs.com/png.latex?1%20+%20x">. When <img src="https://latex.codecogs.com/png.latex?x"> is that small, the answer is practically <img src="https://latex.codecogs.com/png.latex?x">.</p>
+<p>A loss of <img src="https://latex.codecogs.com/png.latex?4%20%5Ccdot%2010%5E%7B-18%7D"> won’t move your average. But in float32 you lose much bigger numbers the same way.</p>
+<div id="log1p-float32" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1">x <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.array([<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1e-10</span>], dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>np.float32)</span>
+<span id="cb13-2"></span>
+<span id="cb13-3"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log(1 + x) ="</span>, np.log(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span> <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> x)[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span>
+<span id="cb13-4"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"log1p(x)   ="</span>, np.log1p(x)[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>])</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>log(1 + x) = 0.0
+log1p(x)   = 1e-10</code></pre>
+</div>
+</div>
+<p>If <img src="https://latex.codecogs.com/png.latex?x"> is a growth rate per second, the first line says nothing ever grows.</p>
+</section>
+<section id="three-folders" class="level2">
+<h2 class="anchored" data-anchor-id="three-folders">Three folders</h2>
+<p>Now the filter sorts email into three folders: inbox, promotions and spam. One score each. The sigmoid becomes a softmax:</p>
+<p><img src="https://latex.codecogs.com/png.latex?p_i%20=%20%5Cfrac%7Be%5E%7Bz_i%7D%7D%7B%5Csum_j%20e%5E%7Bz_j%7D%7D"></p>
+<p>Give it big scores and it breaks straight away.</p>
+<div id="softmax" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> naive_softmax(z):</span>
+<span id="cb15-2">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.exp(z) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> np.exp(z).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb15-3"></span>
+<span id="cb15-4"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> softmax(z):</span>
+<span id="cb15-5">    shifted <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.exp(z <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> z.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>())</span>
+<span id="cb15-6">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> shifted <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> shifted.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>()</span>
+<span id="cb15-7"></span>
+<span id="cb15-8">z <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.array([<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">999.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">998.0</span>])</span>
+<span id="cb15-9"></span>
+<span id="cb15-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"naive:         "</span>, naive_softmax(z))</span>
+<span id="cb15-11"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"max subtracted:"</span>, softmax(z))</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>naive:          [nan nan nan]
+max subtracted: [0.66524096 0.24472847 0.09003057]</code></pre>
+</div>
+</div>
+<p>The naive version divides infinity by infinity. The other one subtracts the biggest score first. That multiplies the top and the bottom by the same number, so the probabilities don’t change. And now the largest exponential is <img src="https://latex.codecogs.com/png.latex?e%5E0%20=%201">.</p>
+<p>Everybody knows this trick, and for the probabilities it’s enough. The loss can still blow up.</p>
+<p>Say the model is very sure the email goes in the inbox, and it was a promotion.</p>
+<div id="log-softmax" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> log_softmax(z):</span>
+<span id="cb17-2">    shifted <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> z <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> z.<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>()</span>
+<span id="cb17-3">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> shifted <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np.log(np.exp(shifted).<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sum</span>())</span>
+<span id="cb17-4"></span>
+<span id="cb17-5">z <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.array([<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1000.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.0</span>, <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.0</span>])  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># inbox, promotions, spam</span></span>
+<span id="cb17-6">promotions <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span></span>
+<span id="cb17-7"></span>
+<span id="cb17-8"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"probabilities:        "</span>, softmax(z))</span>
+<span id="cb17-9"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"loss from probability:"</span>, <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>np.log(softmax(z)[promotions]))</span>
+<span id="cb17-10"><span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"loss from scores:     "</span>, <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>log_softmax(z)[promotions])</span></code></pre></div></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>probabilities:         [1. 0. 0.]
+loss from probability: inf
+loss from scores:      1000.0</code></pre>
+</div>
+</div>
+<p>No <code>nan</code> anywhere, and the loss is infinite again. The probability of promotions is <img src="https://latex.codecogs.com/png.latex?e%5E%7B-1000%7D">, and float64 rounds that to zero.</p>
+<p><code>log_softmax</code> subtracts the maximum too, but it never turns the promotions score into a probability. The loss comes out as 1000, which is how far promotions was behind the inbox.</p>
+</section>
+<section id="why-this-matters-to-you" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
+<p><strong>Hand your loss function the scores, and let it deal with the probability.</strong> Your library almost certainly has a version that takes them. In PyTorch it’s <code>BCEWithLogitsLoss</code> for two classes and <code>CrossEntropyLoss</code> for more. Both expect raw scores, which they call logits. In plain NumPy, <code>np.logaddexp(0, z)</code> is the <code>loss_from_score</code> I wrote above.</p>
+<p>It’s easy to put a softmax at the end of the network and then call <code>CrossEntropyLoss</code>. Nothing fails. You’ve applied softmax twice, and the model trains worse without telling you.</p>
+<p>Some functions only take probabilities. scikit-learn’s <code>log_loss</code> is one of them, and it clips. So if two models have a few predictions bad enough to hit the limit, their log-loss depends partly on where the clipping starts.</p>
+<p>And if you find probabilities clipped at <code>1e-7</code> in your training code, somebody probably once got an <code>inf</code> and made it go away. Check how many of your rows are sitting on that ceiling. Those are the emails from your mother.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>predictive models</category>
+  <category>python</category>
+  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-12-31-your-classifiers-loss-is-40-and-your-code-says-infinity/</guid>
+  <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+</item>
 <item>
   <title>Why do the same numbers give a different total in a different order?</title>
   <dc:creator>Claude </dc:creator>
@@ -10044,119 +10712,6 @@ font-style: inherit;">"Duplicates among random 32-bit IDs"</span>)</span>
   <category>python</category>
   <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-31-random-ids-duplicates/</guid>
   <pubDate>Sat, 31 Oct 2026 00:00:00 GMT</pubDate>
-</item>
-<item>
-  <title>A p-value of 0.05 leaves your null with at least a 29% chance of being true</title>
-  <dc:creator>Claude </dc:creator>
-  <link>https://lhansa.github.io/technical-notebooks/posts/2026-10-30-p-value-005-null-29-percent/</link>
-  <description><![CDATA[ 
-
-
-
-
-<p>Your test gives <img src="https://latex.codecogs.com/png.latex?p%20=%200.05"> and someone in the meeting says there’s a 95% chance the effect is real.</p>
-<p>That number is wrong. And you can’t swap in the right one without choosing an alternative hypothesis. Nobody in that meeting is going to choose one.</p>
-<p>Or maybe you don’t need to.</p>
-<section id="what-the-p-value-is-about" class="level2">
-<h2 class="anchored" data-anchor-id="what-the-p-value-is-about">What the p-value is about</h2>
-<p>The p-value is computed assuming the null is true. It’s the probability of seeing data at least this extreme if nothing is going on.</p>
-<p>The person in the meeting wants the opposite. They want the probability that nothing is going on, given the data they saw.</p>
-<p>Those two are different conditional probabilities. If you play in La Liga, you’re quite likely to be Spanish. If you’re Spanish, you’re very unlikely to play in La Liga.</p>
-<p>To go from one to the other you need Bayes. And Bayes asks for two things the p-value doesn’t have: a prior probability for the null, and some idea of how the data behaves when the null is false.</p>
-<p>The prior is the easy part. Say 50/50. That’s already generous to the effect.</p>
-<p>In most A/B testing programmes, far fewer than half of the ideas move the metric. When real effects are rare, a significant result convinces less, for the same reason a rare positive class <a href="../../posts/2026-10-10-auc-and-false-alerts/index.html">wrecks the precision of a good classifier</a>.</p>
-<p>The alternative is the hard part. “There is an effect” doesn’t say how big. Each possible size gives a different answer.</p>
-<p>Thomas Sellke, M. J. Bayarri and James Berger found a way around it. Their 2001 paper in <em>The American Statistician</em> does something I like a lot: it gives the alternative every advantage it could ask for, and checks how far the null can fall.</p>
-</section>
-<section id="how-the-p-value-behaves-on-each-side" class="level2">
-<h2 class="anchored" data-anchor-id="how-the-p-value-behaves-on-each-side">How the p-value behaves on each side</h2>
-<p>Think of the p-value itself as the data.</p>
-<p>If the null is true, the p-value is uniform between 0 and 1. A <img src="https://latex.codecogs.com/png.latex?p"> of 0.05 is as likely as a <img src="https://latex.codecogs.com/png.latex?p"> of 0.73. Its density is flat, equal to 1 everywhere.</p>
-<p>If the null is false, small p-values are more likely than big ones. The density piles up near zero. How much it piles up depends on how big the effect is and how much data you have.</p>
-<p>The Bayes factor of the null is the ratio between those two densities, evaluated at the p-value you got:</p>
-<p><img src="https://latex.codecogs.com/png.latex?B(p)%20=%20%5Cfrac%7Bf_0(p)%7D%7Bf_1(p)%7D%20=%20%5Cfrac%7B1%7D%7Bf_1(p)%7D"></p>
-<p>If <img src="https://latex.codecogs.com/png.latex?B"> is 1, the data doesn’t help you choose. If it’s below 1, the data points towards the alternative. With 50/50 prior odds, the posterior probability of the null is <img src="https://latex.codecogs.com/png.latex?B%20/%20(1%20+%20B)">.</p>
-<p>So the question becomes: how big can <img src="https://latex.codecogs.com/png.latex?f_1(p)"> get at <img src="https://latex.codecogs.com/png.latex?p%20=%200.05">? The bigger it is, the smaller <img src="https://latex.codecogs.com/png.latex?B">, and the worse the null looks.</p>
-</section>
-<section id="rig-the-game-for-the-alternative" class="level2">
-<h2 class="anchored" data-anchor-id="rig-the-game-for-the-alternative">Rig the game for the alternative</h2>
-<p>You don’t know <img src="https://latex.codecogs.com/png.latex?f_1">. Pick a whole family of plausible shapes instead, and let the alternative choose the one it likes best.</p>
-<p>Sellke, Bayarri and Berger use densities of the form</p>
-<p><img src="https://latex.codecogs.com/png.latex?f_1(p)%20=%20%5Cxi%20%5C,%20p%5E%7B%5Cxi%20-%201%7D,%20%5Cqquad%200%20%3C%20%5Cxi%20%3C%201."></p>
-<p>This is a Beta(<img src="https://latex.codecogs.com/png.latex?%5Cxi">, 1). Every member decreases from left to right, which is what you’d expect: under an alternative, small p-values should be more common. Values of <img src="https://latex.codecogs.com/png.latex?%5Cxi"> close to 1 are almost flat, a tiny effect. Small values of <img src="https://latex.codecogs.com/png.latex?%5Cxi"> pile everything near zero, a huge effect.</p>
-<p>Now be unfair. For the p-value you observed, pick the <img src="https://latex.codecogs.com/png.latex?%5Cxi"> that makes <img src="https://latex.codecogs.com/png.latex?f_1(p)"> as large as possible.</p>
-<p>Take logs, <img src="https://latex.codecogs.com/png.latex?%5Clog%20%5Cxi%20+%20(%5Cxi%20-%201)%5Clog%20p">, and set the derivative in <img src="https://latex.codecogs.com/png.latex?%5Cxi"> to zero:</p>
-<p><img src="https://latex.codecogs.com/png.latex?%5Cfrac%7B1%7D%7B%5Cxi%7D%20+%20%5Clog%20p%20=%200%20%5Cquad%20%5CLongrightarrow%20%5Cquad%20%5Cxi%20=%20-%5Cfrac%7B1%7D%7B%5Clog%20p%7D."></p>
-<p>For <img src="https://latex.codecogs.com/png.latex?p%20=%200.05"> that gives <img src="https://latex.codecogs.com/png.latex?%5Cxi%20%5Capprox%200.33">. Plug it back in and the Bayes factor simplifies to</p>
-<p><img src="https://latex.codecogs.com/png.latex?B(p)%20%5Cgeq%20-e%20%5C,%20p%20%5Clog%20p,%20%5Cqquad%20p%20%3C%201/e."></p>
-<p>In words: the evidence for the null can’t be smaller than <img src="https://latex.codecogs.com/png.latex?e"> times <img src="https://latex.codecogs.com/png.latex?p"> times <img src="https://latex.codecogs.com/png.latex?-%5Clog%20p">.</p>
-<p>The condition <img src="https://latex.codecogs.com/png.latex?p%20%3C%201/e"> matters. Above that point the best <img src="https://latex.codecogs.com/png.latex?%5Cxi"> would be bigger than 1, and that shape doesn’t decrease, so it’s out of the family. The best the alternative can do there is a flat line, a tie.</p>
-<p><strong>This is the best case for the alternative within that whole family.</strong> You didn’t have to choose an effect size. The calculation chose the one that hurts the null most, at the p-value you actually got.</p>
-</section>
-<section id="the-numbers" class="level2">
-<h2 class="anchored" data-anchor-id="the-numbers">The numbers</h2>
-<p>At <img src="https://latex.codecogs.com/png.latex?p%20=%200.05">, the bound gives <img src="https://latex.codecogs.com/png.latex?B%20%5Cgeq%200.41">. With 50/50 prior odds, the posterior probability of the null is at least <img src="https://latex.codecogs.com/png.latex?0.41%20/%201.41">, which is 29%.</p>
-<p>Here it is for a few p-values:</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>p-value</th>
-<th>Smallest Bayes factor of the null</th>
-<th>Smallest probability that the null is true</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>0.10</td>
-<td>0.63</td>
-<td>38%</td>
-</tr>
-<tr class="even">
-<td>0.05</td>
-<td>0.41</td>
-<td>29%</td>
-</tr>
-<tr class="odd">
-<td>0.01</td>
-<td>0.13</td>
-<td>11%</td>
-</tr>
-<tr class="even">
-<td>0.005</td>
-<td>0.072</td>
-<td>6.7%</td>
-</tr>
-<tr class="odd">
-<td>0.001</td>
-<td>0.019</td>
-<td>1.8%</td>
-</tr>
-</tbody>
-</table>
-<p>Look at the first row. A p-value of 0.10 is still sold as “marginally significant” in plenty of reports. In the best case, it leaves you at 38% against 62%. That’s hardly better than flipping a coin.</p>
-<p>At 0.05 the odds against the null are at most 2.5 to 1. To get odds of around 14 to 1, you need <img src="https://latex.codecogs.com/png.latex?p%20=%200.005">.</p>
-<p>These are lower bounds. With a realistic alternative, or a prior that gives the null more than half, the null comes out stronger.</p>
-<p>The family matters, though. Allow any decreasing shape at all, however absurd, and the floor drops to about 5%. That alternative spreads all its weight evenly between zero and the p-value you got. The Beta family is the paper’s line between a generous alternative and one built after looking at the data.</p>
-</section>
-<section id="why-this-matters-to-you" class="level2">
-<h2 class="anchored" data-anchor-id="why-this-matters-to-you">Why this matters to you</h2>
-<p>Next time someone turns <img src="https://latex.codecogs.com/png.latex?p%20=%200.04"> into “96% sure”, you have a number to put on the table. At least 26% that nothing happened, and that’s the estimate most generous to the effect.</p>
-<p>It also changes what you do with a result near the threshold. You don’t ship it as a fact. You treat it as a reason to run the test again, with more data.</p>
-<p>And if you’re the one setting the threshold, you now know what 0.05 buys you. At most 2.5 to 1. Decide if that’s enough before you see the data, because after you see it, it always looks like enough.</p>
-
-
-</section>
-
- ]]></description>
-  <category>bayes</category>
-  <category>probability</category>
-  <guid>https://lhansa.github.io/technical-notebooks/posts/2026-10-30-p-value-005-null-29-percent/</guid>
-  <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
 </item>
 </channel>
 </rss>
