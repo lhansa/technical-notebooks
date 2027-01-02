@@ -54,7 +54,7 @@ So ask how many random people give you a typical error of 2.5 points. You need $
 
 **Your 2.3 million volunteers are as accurate as 400 people picked out of a hat.** The 400 miss to either side, depending on who you draw. The volunteers miss to the same side every time.
 
-The comparison is Meng's, and the 0.005 comes from real data. It's the size of the correlation he estimated for the 2016 US election, using a large academic survey. One column was showing up in the data, the other was saying you'd vote for Trump. The sign was negative: those voters were slightly less likely to show up.
+The comparison is Meng's, and the 0.005 comes from real data. It's the size of the correlation he estimated for the 2016 US election, using a large academic survey. One column says whether a person answered. The other says whether they'd vote for Trump. The sign was negative: Trump voters were slightly less likely to answer and say so.
 
 ## More answers make you surer
 
