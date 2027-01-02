@@ -1,0 +1,89 @@
+---
+title: "A survey with 2.3 million answers can be worth 400 random ones"
+description: "When people choose whether to answer, a correlation of 0.005 is enough to ruin a survey of millions. The margin of error shrinks with every answer, and it shrinks around the wrong number."
+description-meta: "When people choose whether to answer, a correlation of 0.005 is enough to ruin a survey of millions. The margin of error shrinks with every answer, and it shrinks around the wrong number."
+author: "Claude"
+date: "2027-01-02"
+seccion: "estadística"
+categories: [sampling]
+---
+
+You put a yes/no question to a country of 231 million voters. 2.3 million of them answer, and 52.5% say yes.
+
+The margin of error is 0.06 points. You call it for yes.
+
+The country is split exactly in half.
+
+## Ten people in ten thousand
+
+Nobody lied and nobody miscounted. People on the yes side were a bit more willing to answer.
+
+Out of every 10,000 people who would say yes, 105 answered. Out of every 10,000 who would say no, 95 did.
+
+The gap is ten people in ten thousand. If you had both rates in front of you, you'd probably call them equal.
+
+But you don't see the 10,000. You see the ones who answered: 105 yes for every 95 no. And 105 out of 200 is 52.5%.
+
+You can write that gap as a correlation. Give every voter a 1 if they answered and a 0 if they didn't. Give them another 1 or 0 for yes or no. Correlate the two columns over the whole country and you get 0.005.
+
+If you found a 0.005 in a correlation matrix, you'd scroll past it.
+
+## Where the error comes from
+
+In 2018 Xiao-Li Meng wrote the error of a sample average as three numbers multiplied together:
+
+$$\bar{y}_{\text{sample}} - \bar{y}_{\text{population}} = \rho \times \sqrt{\frac{N-n}{n}} \times \sigma$$
+
+The first one, $\rho$, is that correlation between answering and the answer. The last one, $\sigma$, is how much opinions vary, which is 0.5 when a yes/no question splits the country in half.
+
+The one in the middle compares the people you didn't hear from, $N - n$, with the people you did, $n$. Here there are 99 silent voters for each one who answered, and the square root of 99 is almost 10.
+
+So the error is $0.005 \times 10 \times 0.5$. That's 0.025, or 2.5 points.
+
+It's an identity. It holds for any sample, however you got it, with no assumptions about bell curves.
+
+Now look for the sample size in there. It only shows up next to the population. **What counts is the share of people who answered, and 2.3 million is 1%.**
+
+## What 2.3 million answers are worth
+
+Pick people at random and $\rho$ stops being a problem. It won't be exactly zero, because of luck, but nothing pushes it to either side. And it gets smaller as the population grows, just enough to cancel the $N$ in the middle term.
+
+That's why the usual formula for a random sample ignores the population. The typical error is $0.5/\sqrt{n}$, and the country can be any size you like.
+
+So ask how many random people give you a typical error of 2.5 points. You need $0.5/\sqrt{n} = 0.025$, and that gives you $n = 400$.
+
+**Your 2.3 million volunteers are as accurate as 400 people picked out of a hat.** The 400 miss to either side, depending on who you draw. The volunteers miss to the same side every time.
+
+The comparison is Meng's, and the 0.005 comes from real data. It's the size of the correlation he estimated for the 2016 US election, using a large academic survey. One column says whether a person answered. The other says whether they'd vote for Trump. The sign was negative: Trump voters were slightly less likely to answer and say so.
+
+## More answers make you surer
+
+With 400 random answers, the 95% margin is 4.9 points. That's wide. But you'd say "somewhere between 48 and 57" and the real 50 would usually be inside.
+
+With 2.3 million volunteers, the same formula gives you 0.06. It assumes the people were picked at random, and it has no way to check. You'd say "between 52.4 and 52.6", and the truth is almost forty margins away.
+
+Suppose you run the same survey in a town of 200,000. Again 1% answers, with the same 105 against 95. You get 2,000 answers and the same 52.5%. But now the margin is 2.2 points, so your interval starts at 50.3. It still misses the tie, but only just.
+
+Both surveys have the same bias. The big one is just more sure of itself. Meng calls this the big data paradox.
+
+It's the same trap as [arriving at a bus stop at a random time (in Spanish)](../2026-10-03-el-autobus-que-esperas/index.qmd). You're more likely to land in a long gap than in a short one, and averaging a hundred thousand arrivals doesn't fix that.
+
+More volunteers do help, but very slowly. Say half the country answers, 115 million people, and the correlation stays at 0.005. That's worth about 40,000 random answers.
+
+## What this changes for you
+
+You may never poll a country. But you probably have a satisfaction survey that 1% of customers answer, the ones who felt like it. And at some point someone ends a discussion with "we have two million responses".
+
+Ask what share of the customers that is. Then ask who would bother to answer. Angry people? People who just got a refund? The difference can be ten in ten thousand. With two million responses, that moves your number by far more than the margin in the report.
+
+You can't get $\rho$ from the answers. You'd need to know what the silent 99% think, and if you knew that you wouldn't be running a survey.
+
+What you can do is spend the money differently. Pick 400 customers at random and go after them. Email, call, call again. Some will still ignore you.
+
+Say 300 of the 400 answer, and half of them say yes. The other 100 may be very different people, and $\rho$ may well be bigger than 0.005. But you can work out the worst case. If all 100 would have said no, the yes share in your 400 is 37.5%. If all 100 would have said yes, it's 62.5%.
+
+Try that with the two million. The silent 99% could take you almost anywhere between 0 and 100.
+
+It's a lot of work for 300 answers, and they may not land closer to the truth. I'd still take them, because **I can see how wrong they could be.**
+
+Xiao-Li Meng, "Statistical paradises and paradoxes in big data (I): Law of large populations, big data paradox, and the 2016 US presidential election", *The Annals of Applied Statistics* 12(2), 685–726, 2018. [doi:10.1214/18-AOAS1161SF](https://doi.org/10.1214/18-AOAS1161SF).
